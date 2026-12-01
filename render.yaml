@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: saferoute-app
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: VALHALLA_URL
+        value: https://valhalla1.openstreetmap.de
+      - key: NOMINATIM_USER_AGENT
+        value: SafeRoute-College-Project/1.0 (contact: ayushman.saferoute@gmail.com)
