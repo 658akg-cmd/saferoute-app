@@ -1,0 +1,74 @@
+/* SafeRoute Service Worker v3: Network-first for app shell (so updates appear immediately),
+ * cache fallback when offline, and cache-first for visited OpenStreetMap tiles.
+ */
+const SHELL_CACHE = "saferoute-shell-v3";
+const TILE_CACHE = "saferoute-tiles-v2";
+
+const SHELL_ASSETS = [
+  "/",
+  "/index.html",
+  "/manifest.json",
+  "/icon.svg",
+  "/css/style.css",
+  "/css/reports.css",
+  "/js/api.js",
+  "/js/offline.js",
+  "/js/leaflet_safety_overlay.js",
+  "/js/map.js",
+  "/js/validation.js",
+  "/js/reports.js",
+  "/js/app.js",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== TILE_CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+
+  // Cache-first for OpenStreetMap tiles so the map remains visible offline
+  if (url.hostname.includes("tile.openstreetmap.org")) {
+    event.respondWith(
+      caches.open(TILE_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.ok) cache.put(req, fresh.clone());
+          return fresh;
+        } catch (_) {
+          return cached || new Response("", { status: 503 });
+        }
+      })
+    );
+    return;
+  }
+
+  // Network-first for same-origin app assets and GET APIs (never serves stale code when online)
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+  }
+});

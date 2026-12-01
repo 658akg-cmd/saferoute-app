@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b192c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>SafeRoute: Navigate Smart. Travel Safe.</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("saferoute_theme");
+        var isMobile = window.matchMedia && window.matchMedia("(max-width: 860px)").matches;
+        var theme = saved || (isMobile ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/reports.css">
+</head>
+<body data-mobile-tab="home">
+  <!-- Offline / Saved Route Banner -->
+  <div id="offline-banner" class="offline-banner" role="alert" hidden>
+    <span id="offline-banner-text">Offline Mode — Showing saved route &amp; cached data. Your route remains available without internet.</span>
+  </div>
+
+  <!-- Top Header (Clean Desktop Bar / Compact Dark Navy Mobile Header) -->
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s7-4.5 7-11V5l-7-3-7 3v6c0 6.5 7 11 7 11z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </span>
+      <div>
+        <h1>SafeRoute</h1>
+        <p>Navigate Smart. Travel Safe.</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <span id="net-pill" class="net-pill online" title="Network status">Online</span>
+      <div class="mode-toggle" role="group" aria-label="Safety scoring mode">
+        <button type="button" class="mode-btn active" data-mode="night" aria-pressed="true">Night</button>
+        <button type="button" class="mode-btn" data-mode="day" aria-pressed="false">Day</button>
+      </div>
+      <button type="button" id="install-app-btn" class="ghost theme-btn" hidden>Install App</button>
+      <button type="button" id="boundary-toggle" class="ghost theme-btn desktop-only-btn" aria-pressed="false" title="Show Indiranagar-Domlur GeoJSON pilot boundary">
+        Pilot area
+      </button>
+      <button type="button" id="theme-toggle" class="ghost theme-btn" aria-pressed="false" aria-label="Toggle dark mode">
+        Dark mode
+      </button>
+    </div>
+  </header>
+
+  <!-- Dual Adaptive Layout:
+       Desktop (>860px): Classic 2-column (450px scrollable sidebar left + full map right)
+       Mobile  (<=860px): App-style 4-tab view (Home / Safety / Report / Saved) with bottom nav bar -->
+  <main class="layout">
+    <aside class="side">
+      <!-- MOBILE/DESKTOP HOME BLOCK: Search + Saved Recent Routes + Selected Route Summary -->
+      <div class="m-group" data-m-tab="home">
+        <form id="search-form" class="search-box" novalidate>
+          <div class="field">
+            <label for="origin-input">From</label>
+            <div class="row">
+              <input id="origin-input" type="text" placeholder="e.g. Indiranagar, Bengaluru" autocomplete="off">
+              <button type="button" class="ghost" data-search="origin">Search</button>
+            </div>
+            <ul id="origin-options" class="options" hidden></ul>
+          </div>
+          <div class="field">
+            <label for="destination-input">To</label>
+            <div class="row">
+              <input id="destination-input" type="text" placeholder="e.g. Domlur or Koramangala" autocomplete="off">
+              <button type="button" class="ghost" data-search="destination">Search</button>
+            </div>
+            <ul id="destination-options" class="options" hidden></ul>
+          </div>
+          <div class="row actions">
+            <button type="submit" id="find-btn" disabled>Find Safest &amp; Shortest Routes</button>
+            <button type="button" id="reset-btn" class="ghost">Clear</button>
+          </div>
+        </form>
+
+        <p id="status" role="status" aria-live="polite"></p>
+
+        <!-- Saved / Previously Searched Routes (Works Offline!) -->
+        <section id="recent-routes-panel" class="recent-panel" hidden>
+          <div class="panel-header">
+            <h2>Saved &amp; Recent Routes</h2>
+            <span class="note">Works Offline</span>
+          </div>
+          <div id="recent-routes-list" class="recent-chips"></div>
+        </section>
+
+        <!-- Selected Route Card (Matches Mobile Mockup Bottom Card) -->
+        <section id="route-info" hidden>
+          <div class="panel-header">
+            <span id="route-badge-pill" class="rc-badge rec">Recommended Route</span>
+            <span id="route-score-pill" class="score-pill">Safety Score --/100</span>
+          </div>
+          <h2 id="route-selected-title">Selected Route</h2>
+          <p id="route-names" class="note"></p>
+          <p class="figures"><strong id="route-distance"></strong> <span id="route-time"></span></p>
+          <p id="severe-segment-alert" class="severe-alert" hidden></p>
+          <button type="button" class="mobile-cta-btn" data-m-jump="safety">View Route Comparison &amp; Safety Details →</button>
+        </section>
+      </div>
+
+      <!-- SAFETY & COMPARISON BLOCK (Desktop: directly below; Mobile: "Safety" tab) -->
+      <div class="m-group" data-m-tab="safety">
+        <section id="route-comparison" hidden>
+          <div class="panel-header">
+            <h2 id="comparison-heading">Routes Found</h2>
+            <span id="compare-mode-pill" class="note">Night Mode</span>
+          </div>
+          <p id="comparison-summary" class="comparison-summary"></p>
+
+          <!-- Multi-Objective Preference Slider: Score(R) = alpha*T(R) + beta*S(R) -->
+          <div class="pref-slider-box">
+            <div class="pref-slider-head">
+              <label for="safety-weight-slider">Preference: Time (α) vs Safety (β)</label>
+              <span id="weight-readout" class="note">α=0.30 · β=0.70</span>
+            </div>
+            <input id="safety-weight-slider" type="range" min="0" max="100" step="10" value="70">
+            <div class="pref-slider-ticks">
+              <span>Fastest</span>
+              <span>Balanced</span>
+              <span>Safest</span>
+            </div>
+          </div>
+
+          <!-- Safest vs Shortest Quick-Picks -->
+          <div id="quick-picks" class="quick-picks" hidden>
+            <button type="button" id="pick-safest-btn" class="quick-pick safest">
+              <span class="qp-label">Safest Recommended</span>
+              <strong id="qp-safest-main">Route 1</strong>
+              <span id="qp-safest-sub" class="qp-sub"></span>
+            </button>
+            <button type="button" id="pick-shortest-btn" class="quick-pick shortest">
+              <span class="qp-label">Shortest Option</span>
+              <strong id="qp-shortest-main">Route 2</strong>
+              <span id="qp-shortest-sub" class="qp-sub"></span>
+            </button>
+          </div>
+
+          <!-- Side-by-Side Comparison Table -->
+          <div id="comparison-table-wrap" class="comp-table-wrap" hidden>
+            <table class="comp-table" aria-label="Route comparison table">
+              <thead id="comparison-table-head"></thead>
+              <tbody id="comparison-table-body"></tbody>
+            </table>
+          </div>
+
+          <p class="routes-list-label">All available routes (tap any route to inspect on map):</p>
+          <div id="route-cards" class="route-cards"></div>
+        </section>
+
+        <section id="safety-info" hidden>
+          <h2 id="safety-title"></h2>
+          <p id="safety-body"></p>
+          <ul id="safety-counts"></ul>
+          <p id="safety-severity"></p>
+          <p id="safety-verification" class="note"></p>
+          <p id="safety-note" class="note"></p>
+        </section>
+
+        <section id="infra-safety-info" hidden>
+          <h2>Infrastructure &amp; Emergency Support</h2>
+          <p id="infra-safety-score"></p>
+          <div class="safety-legend" aria-label="Segment score legend">
+            <span><i class="swatch" style="background:#16a34a"></i>Safe (80+)</span>
+            <span><i class="swatch" style="background:#eab308"></i>Moderate (60–79)</span>
+            <span><i class="swatch" style="background:#f97316"></i>Caution (40–59)</span>
+            <span><i class="swatch" style="background:#dc2626"></i>High Risk (&lt;40)</span>
+          </div>
+          <ul id="infra-facilities" class="infra-facilities"></ul>
+          <ul id="infra-safety-advisories"></ul>
+        </section>
+
+        <!-- Live Weather & Rainfall/Flood Advisory -->
+        <section id="weather-info" class="weather-panel" aria-live="polite">
+          <div class="panel-header">
+            <h2>Weather &amp; Flood Advisory</h2>
+            <span id="weather-badge" class="badge">Loading...</span>
+          </div>
+          <p id="weather-headline" class="weather-headline"></p>
+          <p id="weather-metrics" class="weather-metrics"></p>
+          <p id="weather-advisory" class="weather-advisory"></p>
+          <p id="weather-source" class="note"></p>
+        </section>
+
+        <!-- Live Local Road & Accident News -->
+        <section id="news-info" class="news-panel">
+          <div class="panel-header">
+            <h2>Local Road &amp; Accident News</h2>
+            <span id="news-scope" class="note">Bengaluru</span>
+          </div>
+          <p id="news-status" class="note">Loading recent local road headlines...</p>
+          <ul id="news-list" class="news-list"></ul>
+          <p id="news-disclaimer" class="note"></p>
+        </section>
+      </div>
+
+      <!-- REPORT AN ISSUE BLOCK (Desktop: bottom of sidebar; Mobile: "Report" tab with mockup tile grid) -->
+      <div class="m-group" data-m-tab="report">
+        <section id="report-section">
+          <h2>Report an Issue</h2>
+          <p class="note">Help make roads safer for everyone. Tap an issue type, pick a location, and submit.</p>
+
+          <form id="report-form" novalidate>
+            <!-- Mockup-style Tappable Category Tile Grid -->
+            <div class="cat-tile-grid" id="cat-tile-grid" role="group" aria-label="Quick issue category selector">
+              <button type="button" class="cat-tile" data-cat="pothole">Pothole</button>
+              <button type="button" class="cat-tile" data-cat="road_damage">Road Damage</button>
+              <button type="button" class="cat-tile" data-cat="waterlogging">Waterlogging</button>
+              <button type="button" class="cat-tile" data-cat="construction">Construction</button>
+              <button type="button" class="cat-tile" data-cat="road_blockage">Road Blockage</button>
+              <button type="button" class="cat-tile" data-cat="poor_lighting">Streetlight Issue</button>
+              <button type="button" class="cat-tile" data-cat="unsafe_traffic">Unsafe Traffic</button>
+              <button type="button" class="cat-tile" data-cat="harassment">Harassment</button>
+              <button type="button" class="cat-tile" data-cat="other">Other</button>
+            </div>
+
+            <div>
+              <label for="report-category">Category</label>
+              <select id="report-category" required>
+                <option value="">Select a category</option>
+                <option value="pothole">Pothole</option>
+                <option value="road_damage">Road Damage</option>
+                <option value="waterlogging">Waterlogging</option>
+                <option value="road_blockage">Road Blockage / Closure</option>
+                <option value="construction">Construction</option>
+                <option value="poor_lighting">Poor Lighting / Streetlight Issue</option>
+                <option value="unsafe_traffic">Unsafe Traffic / Intersection</option>
+                <option value="isolated_area">Isolated Area</option>
+                <option value="harassment">Harassment</option>
+                <option value="theft">Theft</option>
+                <option value="other">Other Local Road Concern</option>
+              </select>
+              <small id="category-error"></small>
+            </div>
+
+            <div>
+              <label for="report-description">Description</label>
+              <textarea
+                id="report-description"
+                maxlength="500"
+                rows="3"
+                placeholder="Describe the road hazard or safety concern..."
+                required
+              ></textarea>
+              <small id="description-counter">0/500</small>
+              <small id="description-error"></small>
+            </div>
+
+            <div>
+              <label for="report-severity">Severity</label>
+              <select id="report-severity" required>
+                <option value="">Select severity</option>
+                <option value="1">1 (Low)</option>
+                <option value="2">2</option>
+                <option value="3">3 (Medium)</option>
+                <option value="4">4</option>
+                <option value="5">5 (High)</option>
+              </select>
+              <small id="severity-error"></small>
+            </div>
+
+            <fieldset>
+              <legend>Location</legend>
+              <div class="coord-pair">
+                <div>
+                  <label for="report-lat">Latitude</label>
+                  <input type="number" id="report-lat" step="any" placeholder="12.9716" required>
+                  <small id="latitude-error"></small>
+                </div>
+                <div>
+                  <label for="report-lng">Longitude</label>
+                  <input type="number" id="report-lng" step="any" placeholder="77.6405" required>
+                  <small id="longitude-error"></small>
+                </div>
+              </div>
+              <button type="button" id="report-pick-btn">Pick location on map</button>
+            </fieldset>
+
+            <button type="submit" id="report-submit">Submit Report</button>
+            <p id="report-message" aria-live="polite"></p>
+          </form>
+
+          <div class="reports-list-wrap">
+            <h3>Recent Community Reports</h3>
+            <div id="reports-list">Loading community reports...</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- MOBILE-ONLY PROFILE / SAVED OFFLINE TAB -->
+      <div class="m-group mobile-only-group" data-m-tab="profile">
+        <section class="profile-card">
+          <h2>SafeRoute Mobile App</h2>
+          <p class="note">Your active route and up to 8 previous searches are saved automatically on this phone so you never lose your way if internet drops.</p>
+          <div class="profile-actions">
+            <button type="button" id="profile-install-btn" class="mobile-cta-btn" hidden>Install SafeRoute on Phone</button>
+            <button type="button" id="profile-boundary-btn" class="ghost">Toggle Pilot Boundary</button>
+            <button type="button" id="profile-theme-btn" class="ghost">Switch Light / Dark Theme</button>
+          </div>
+          <p class="note" id="install-help-text">To install on Android/iPhone: open in Chrome or Safari → tap Share / Menu → <strong>Add to Home Screen</strong>.</p>
+        </section>
+
+        <section>
+          <h2>Saved Offline Routes</h2>
+          <div id="profile-saved-list" class="recent-chips">
+            <p class="note">Search any route on the Home tab to save it automatically for offline use.</p>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <div id="map" role="application" aria-label="Route map"></div>
+  </main>
+
+  <!-- Mobile-Only 4-Tab Bottom Navigation Bar (Matches Mockup: Home | Safety | Report | Profile) -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="mb-btn active" data-m-tab-btn="home">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="mb-btn" data-m-tab-btn="safety">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-4.5 7-11V5l-7-3-7 3v6c0 6.5 7 11 7 11z"/></svg>
+      <span>Safety</span>
+    </button>
+    <button type="button" class="mb-btn" data-m-tab-btn="report">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18.4A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span>Report</span>
+    </button>
+    <button type="button" class="mb-btn" data-m-tab-btn="profile">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+      <span>Saved</span>
+    </button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/offline.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/leaflet_safety_overlay.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/validation.js"></script>
+  <script src="js/reports.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

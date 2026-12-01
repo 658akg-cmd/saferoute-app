@@ -1,0 +1,173 @@
+/* map.js: Leaflet interactive map with distinct alternative route colours, safety overlay, report markers, and GeoJSON pilot polygon. */
+(function () {
+  const map = L.map("map").setView([12.9716, 77.6405], 14);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+
+  const CATEGORY = {
+    pothole: { label: "Pothole", color: "#b45309" },
+    road_damage: { label: "Road damage", color: "#9a3412" },
+    waterlogging: { label: "Waterlogging", color: "#0284c7" },
+    road_blockage: { label: "Road blockage", color: "#dc2626" },
+    construction: { label: "Construction", color: "#ea580c" },
+    poor_lighting: { label: "Poor lighting", color: "#c58a00" },
+    harassment: { label: "Harassment", color: "#b3261e" },
+    theft: { label: "Theft", color: "#8e3b9c" },
+    isolated_area: { label: "Isolated area", color: "#5b6b7a" },
+    unsafe_traffic: { label: "Unsafe traffic", color: "#d2691e" },
+    other: { label: "Other", color: "#1d5a9e" },
+  };
+  const categoryLabel = (c) => (CATEGORY[c] ? CATEGORY[c].label : c);
+
+  const ALT_COLORS = ["#f59e0b", "#6366f1", "#64748b", "#ec4899"];
+
+  const boundaryLayer = L.layerGroup().addTo(map);
+  const altRoutesLayer = L.layerGroup().addTo(map);
+  const routeLayer = L.layerGroup().addTo(map);
+  const safetyOverlayLayer = L.layerGroup().addTo(map);
+  const reportLayer = L.layerGroup().addTo(map);
+  const pickerLayer = L.layerGroup().addTo(map);
+
+  function setPilotBoundary(geojsonFeature, visible) {
+    boundaryLayer.clearLayers();
+    if (!visible || !geojsonFeature) return;
+    L.geoJSON(geojsonFeature, {
+      style: { color: "#14b8a6", weight: 2, dashArray: "6 5", fillColor: "#14b8a6", fillOpacity: 0.06 },
+    })
+      .bindTooltip((geojsonFeature.properties && geojsonFeature.properties.name) || "Pilot boundary")
+      .addTo(boundaryLayer);
+  }
+
+  function drawRoute(latlngs, origin, destination) {
+    clearRoute();
+    const line = L.polyline(latlngs, { color: "#14b8a6", weight: 5 }).addTo(routeLayer);
+    L.marker([origin.lat, origin.lon]).bindTooltip("Start: " + origin.name).addTo(routeLayer);
+    L.marker([destination.lat, destination.lon]).bindTooltip("Destination: " + destination.name).addTo(routeLayer);
+    map.fitBounds(line.getBounds(), { padding: [36, 36] });
+  }
+
+  function drawAlternatives(alternatives, selectedIndex, origin, destination, onSelect, shouldFit) {
+    altRoutesLayer.clearLayers();
+    routeLayer.clearLayers();
+    safetyOverlayLayer.clearLayers();
+
+    const allBounds = [];
+
+    (alternatives || []).forEach((alt, idx) => {
+      const latlngs = window.SafeRouteAPI.toLeafletLatLngs(alt.geometry);
+      const isSelected = idx === selectedIndex;
+
+      if (!isSelected) {
+        const altColor = alt.hasHardConstraint ? "#dc2626" : ALT_COLORS[idx % ALT_COLORS.length];
+        const altLine = L.polyline(latlngs, {
+          color: altColor,
+          weight: 4,
+          opacity: 0.78,
+          dashArray: "8 6",
+        }).addTo(altRoutesLayer);
+
+        const mins = Math.max(1, Math.round(alt.durationSeconds / 60));
+        const km = alt.distanceMeters < 1000 ? alt.distanceMeters + " m" : (alt.distanceMeters / 1000).toFixed(1) + " km";
+        altLine.bindTooltip(
+          "Route " + alt.routeNumber + " (" + alt.badge + ") · " + km + " · " + mins + " min · Score " + alt.combinedScore + "/100 — Click to inspect",
+          { sticky: true }
+        );
+        altLine.on("click", () => {
+          if (typeof onSelect === "function") onSelect(idx);
+        });
+        allBounds.push(altLine.getBounds());
+      } else {
+        const activeLine = L.polyline(latlngs, {
+          color: alt.isRecommended ? "#14b8a6" : "#2563eb",
+          weight: 6,
+          opacity: 0.92,
+        }).addTo(routeLayer);
+        allBounds.push(activeLine.getBounds());
+      }
+    });
+
+    L.marker([origin.lat, origin.lon]).bindTooltip("Start: " + origin.name).addTo(routeLayer);
+    L.marker([destination.lat, destination.lon]).bindTooltip("Destination: " + destination.name).addTo(routeLayer);
+
+    if (shouldFit && allBounds.length > 0) {
+      const combined = allBounds.reduce((acc, b) => acc.extend(b), L.latLngBounds(allBounds[0]));
+      map.fitBounds(combined, { padding: [36, 36] });
+    }
+  }
+
+  function clearRoute() {
+    altRoutesLayer.clearLayers();
+    routeLayer.clearLayers();
+    safetyOverlayLayer.clearLayers();
+  }
+
+  function renderSafetyOverlay(mapOverlayGeojson) {
+    safetyOverlayLayer.clearLayers();
+    if (mapOverlayGeojson && typeof window.renderSafeRouteOverlay === "function") {
+      window.renderSafeRouteOverlay(map, mapOverlayGeojson, safetyOverlayLayer);
+    }
+  }
+
+  function clearSafetyOverlay() {
+    safetyOverlayLayer.clearLayers();
+  }
+
+  function showReportMarkers(reports) {
+    reportLayer.clearLayers();
+    (reports || []).forEach((r) => {
+      const lat = r.lat !== undefined ? r.lat : r.latitude;
+      const lng = r.lng !== undefined ? r.lng : r.longitude;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const color = (CATEGORY[r.category] || CATEGORY.other).color;
+      const box = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = categoryLabel(r.category);
+      const text = document.createElement("p");
+      text.textContent = r.description || "";
+      const meta = document.createElement("small");
+      const when = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "";
+      meta.textContent = ("Severity " + (r.severity ?? "?") + " of 5 · Unverified community report " + when).trim();
+      box.append(title, text, meta);
+      L.circleMarker([lat, lng], { radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 0.95 })
+        .bindPopup(box).addTo(reportLayer);
+    });
+  }
+  document.addEventListener("saferoute:reports-updated", (e) => showReportMarkers(e.detail && e.detail.reports));
+
+  function enableLocationPicker(callback) {
+    map.getContainer().style.cursor = "crosshair";
+    map.once("click", (e) => {
+      map.getContainer().style.cursor = "";
+      pickerLayer.clearLayers();
+      L.circleMarker([e.latlng.lat, e.latlng.lng], {
+        radius: 9, color: "#14b8a6", weight: 3, dashArray: "4 3", fillColor: "#14b8a6", fillOpacity: 0.25,
+      }).bindTooltip("Selected report location").addTo(pickerLayer);
+      callback({ lat: Number(e.latlng.lat.toFixed(6)), lng: Number(e.latlng.lng.toFixed(6)) });
+    });
+  }
+
+  function clearPickerPin() {
+    pickerLayer.clearLayers();
+  }
+
+  function refreshSize() {
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+
+  new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById("map"));
+
+  window.SafeRouteMap = {
+    drawRoute,
+    drawAlternatives,
+    clearRoute,
+    renderSafetyOverlay,
+    clearSafetyOverlay,
+    setPilotBoundary,
+    showReportMarkers,
+    enableLocationPicker,
+    clearPickerPin,
+    refreshSize,
+    categoryLabel,
+  };
+})();

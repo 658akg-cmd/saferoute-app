@@ -1,0 +1,25 @@
+{
+  "description": "Sample pedestrian route inside Indiranagar-Domlur pilot bounding box (100 Feet Road Indiranagar to Domlur Flyover)",
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Indiranagar 100ft Rd to Domlur Pilot Route",
+        "costing": "pedestrian"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [77.6408, 12.9784],
+          [77.6409, 12.9756],
+          [77.6410, 12.9728],
+          [77.6411, 12.9700],
+          [77.6405, 12.9672],
+          [77.6392, 12.9645],
+          [77.6384, 12.9618]
+        ]
+      }
+    }
+  ]
+}

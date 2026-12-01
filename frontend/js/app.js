@@ -1,0 +1,838 @@
+/* app.js: Dual desktop/mobile controller with full Offline Route Persistence, Saved Search History,
+ * Safest vs Shortest comparison, alpha/beta preference slider, live weather & NLP news, and PWA install.
+ */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const Offline = window.SafeRouteOffline;
+  const DEFAULT_COORDS = { lat: 12.9716, lon: 77.6405 };
+  const state = {
+    origin: null,
+    destination: null,
+    alternatives: [],
+    selectedIndex: 0,
+    safestIndex: 0,
+    shortestIndex: 0,
+    preferredIndex: 0,
+    comparisonSummary: "",
+    safetyMode: "night",
+    safetyWeight: 0.7,
+    boundaryVisible: false,
+    boundaryFeature: null,
+    showingSavedOffline: false,
+  };
+  const KEYS = ["origin", "destination"];
+
+  // --- Mobile Bottom Tab Switching (ignored on Desktop >860px where all panels show) ---
+  function setMobileTab(tab) {
+    document.body.setAttribute("data-mobile-tab", tab);
+    document.querySelectorAll("[data-m-tab-btn]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mTabBtn === tab);
+    });
+    if ((tab === "home" || tab === "report") && window.SafeRouteMap && window.SafeRouteMap.refreshSize) {
+      window.SafeRouteMap.refreshSize();
+    }
+  }
+
+  document.querySelectorAll("[data-m-tab-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => setMobileTab(btn.dataset.mTabBtn));
+  });
+  document.querySelectorAll("[data-m-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => setMobileTab(btn.dataset.mJump));
+  });
+
+  // --- Online / Offline Status & Banner ---
+  function updateNetworkUI(customMessage) {
+    const online = Offline ? Offline.isOnline() : true;
+    const pill = $("net-pill");
+    const banner = $("offline-banner");
+    const bannerText = $("offline-banner-text");
+
+    if (pill) {
+      pill.textContent = online ? "Online" : "Offline";
+      pill.className = "net-pill " + (online ? "online" : "offline");
+    }
+    if (banner && bannerText) {
+      if (!online || state.showingSavedOffline || customMessage) {
+        bannerText.textContent =
+          customMessage ||
+          (!online
+            ? "Offline Mode — Internet lost. Your saved route and recent searches remain available."
+            : "Showing saved offline route.");
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+    }
+  }
+
+  window.addEventListener("offline", () => updateNetworkUI());
+  window.addEventListener("online", () => {
+    state.showingSavedOffline = false;
+    updateNetworkUI();
+  });
+
+  // --- PWA Install App Button ---
+  function showInstallButtons() {
+    ["install-app-btn", "profile-install-btn"].forEach((id) => {
+      const btn = $(id);
+      if (btn) btn.hidden = false;
+    });
+  }
+  document.addEventListener("saferoute:install-available", showInstallButtons);
+
+  ["install-app-btn", "profile-install-btn"].forEach((id) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      if (Offline && Offline.canInstall()) {
+        const accepted = await Offline.triggerInstall();
+        if (accepted) {
+          btn.hidden = true;
+          setStatus("SafeRoute installed on your device!");
+        }
+      }
+    });
+  });
+
+  // --- Dark / Light Theme ---
+  function getTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function applyTheme(theme, persist) {
+    const isDark = theme === "dark";
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+    const btn = $("theme-toggle");
+    if (btn) {
+      btn.textContent = isDark ? "Light mode" : "Dark mode";
+      btn.setAttribute("aria-pressed", String(isDark));
+    }
+    if (persist) {
+      try { localStorage.setItem("saferoute_theme", isDark ? "dark" : "light"); } catch (_) {}
+    }
+  }
+
+  const themeBtn = $("theme-toggle");
+  if (themeBtn) {
+    applyTheme(getTheme(), false);
+    themeBtn.addEventListener("click", () => applyTheme(getTheme() === "dark" ? "light" : "dark", true));
+  }
+  const profThemeBtn = $("profile-theme-btn");
+  if (profThemeBtn) {
+    profThemeBtn.addEventListener("click", () => applyTheme(getTheme() === "dark" ? "light" : "dark", true));
+  }
+
+  // --- Pilot Boundary Polygon Toggle ---
+  async function toggleBoundary() {
+    state.boundaryVisible = !state.boundaryVisible;
+    const btn = $("boundary-toggle");
+    if (btn) {
+      btn.classList.toggle("active", state.boundaryVisible);
+      btn.setAttribute("aria-pressed", String(state.boundaryVisible));
+    }
+    if (state.boundaryVisible && !state.boundaryFeature) {
+      try {
+        state.boundaryFeature = await SafeRouteAPI.getPilotBoundary();
+      } catch (_) {
+        state.boundaryVisible = false;
+        if (btn) btn.classList.remove("active");
+        return;
+      }
+    }
+    SafeRouteMap.setPilotBoundary(state.boundaryFeature, state.boundaryVisible);
+  }
+
+  if ($("boundary-toggle")) $("boundary-toggle").addEventListener("click", toggleBoundary);
+  if ($("profile-boundary-btn")) $("profile-boundary-btn").addEventListener("click", toggleBoundary);
+
+  // --- Helpers ---
+  function setStatus(text, isError) {
+    const el = $("status");
+    el.textContent = text || "";
+    el.className = isError ? "error" : "";
+  }
+  const shortName = (name) => name.split(",").slice(0, 2).join(",").trim();
+  const areaToken = (name) => (name ? name.split(",")[0].trim() : "");
+  const updateFindBtn = () => { $("find-btn").disabled = !(state.origin && state.destination); };
+  const formatDistance = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(1) + " km");
+  const formatMins = (s) => Math.max(1, Math.round(s / 60)) + " min";
+
+  function syncModeButtons() {
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      const isActive = btn.dataset.mode === state.safetyMode;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+    const pill = $("compare-mode-pill");
+    if (pill) pill.textContent = state.safetyMode === "day" ? "Day Mode" : "Night Mode";
+  }
+
+  function syncWeightReadout() {
+    const beta = state.safetyWeight;
+    const alpha = Math.round((1 - beta) * 100) / 100;
+    const el = $("weight-readout");
+    if (el) el.textContent = "α=" + alpha.toFixed(2) + " · β=" + beta.toFixed(2);
+  }
+
+  // --- Saved / Recent Offline Routes UI ---
+  function renderSavedRoutes() {
+    const list = Offline ? Offline.getRecentRoutes() : [];
+    const panel = $("recent-routes-panel");
+    const containers = [$("recent-routes-list"), $("profile-saved-list")].filter(Boolean);
+
+    if (panel) panel.hidden = list.length === 0;
+
+    containers.forEach((container) => {
+      container.replaceChildren();
+      if (list.length === 0) {
+        const p = document.createElement("p");
+        p.className = "note";
+        p.textContent = "Search any route to save it automatically for offline use.";
+        container.appendChild(p);
+        return;
+      }
+
+      list.forEach((saved) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "recent-chip";
+
+        const label = document.createElement("span");
+        label.textContent = saved.origin.name + " → " + saved.destination.name;
+
+        const best = saved.alternatives[saved.safestIndex] || saved.alternatives[0];
+        const meta = document.createElement("small");
+        meta.textContent = best
+          ? formatDistance(best.distanceMeters) + " · " + best.combinedScore + "/100"
+          : "Saved";
+
+        btn.append(label, meta);
+        btn.addEventListener("click", () => {
+          restoreSession(saved, true);
+          setMobileTab("home");
+        });
+        container.appendChild(btn);
+      });
+    });
+  }
+
+  function restoreSession(saved, fromUserClick) {
+    if (!saved || !saved.origin || !saved.destination || !Array.isArray(saved.alternatives) || !saved.alternatives.length) {
+      return false;
+    }
+    state.origin = saved.origin;
+    state.destination = saved.destination;
+    state.alternatives = saved.alternatives;
+    state.safestIndex = Number.isInteger(saved.safestIndex) ? saved.safestIndex : 0;
+    state.shortestIndex = Number.isInteger(saved.shortestIndex) ? saved.shortestIndex : 0;
+    state.selectedIndex = Number.isInteger(saved.selectedIndex) ? saved.selectedIndex : state.safestIndex;
+    state.comparisonSummary = saved.comparisonSummary || "";
+    state.safetyMode = saved.safetyMode || "night";
+    state.safetyWeight = saved.safetyWeight ?? 0.7;
+
+    $("origin-input").value = state.origin.name;
+    $("destination-input").value = state.destination.name;
+    updateFindBtn();
+    syncModeButtons();
+    syncWeightReadout();
+
+    selectRoute(state.selectedIndex, true);
+
+    const online = Offline ? Offline.isOnline() : true;
+    state.showingSavedOffline = !online;
+    const when = saved.savedAt ? new Date(saved.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    if (!online) {
+      updateNetworkUI("Offline Mode — Loaded saved route (" + state.origin.name + " → " + state.destination.name + ", saved " + when + ").");
+      setStatus("Showing saved offline route.");
+    } else if (fromUserClick) {
+      updateNetworkUI();
+      setStatus("Loaded saved route (" + state.alternatives.length + " options).");
+    }
+    return true;
+  }
+
+  async function searchPlace(key) {
+    const input = $(key + "-input");
+    const list = $(key + "-options");
+    const query = input.value.trim();
+    state[key] = null; updateFindBtn();
+    list.hidden = true; list.replaceChildren();
+    if (!query) return setStatus("Type a place name first.", true);
+    setStatus("Searching for places...");
+    try {
+      const data = await SafeRouteAPI.geocode(query);
+      data.results.forEach((place) => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = place.displayName;
+        btn.addEventListener("click", () => choosePlace(key, place));
+        li.appendChild(btn); list.appendChild(li);
+      });
+      list.hidden = false;
+      setStatus("Pick the correct place from the list.");
+    } catch (err) {
+      setStatus(err.message + " You can still open any saved route below.", true);
+    }
+  }
+
+  function choosePlace(key, place) {
+    state[key] = { lat: place.lat, lon: place.lon, name: shortName(place.displayName) };
+    $(key + "-input").value = state[key].name;
+    $(key + "-options").hidden = true;
+    updateFindBtn();
+    setStatus(state.origin && state.destination ? "Ready. Press Find Safest & Shortest Routes." : "Now choose the other place.");
+  }
+
+  // --- Quick-Pick Bar & Comparison Table ---
+  function renderQuickPicks() {
+    const wrap = $("quick-picks");
+    const safest = state.alternatives[state.safestIndex];
+    const shortest = state.alternatives[state.shortestIndex];
+    if (!safest || !shortest || state.alternatives.length < 2) {
+      wrap.hidden = true;
+      return;
+    }
+
+    $("qp-safest-main").textContent = "Route " + safest.routeNumber + " · " + safest.combinedScore + "/100";
+    $("qp-safest-sub").textContent = formatDistance(safest.distanceMeters) + " · " + formatMins(safest.durationSeconds);
+
+    $("qp-shortest-main").textContent = "Route " + shortest.routeNumber + " · " + formatDistance(shortest.distanceMeters);
+    $("qp-shortest-sub").textContent = formatMins(shortest.durationSeconds) + " · Score " + shortest.combinedScore + "/100";
+
+    $("pick-safest-btn").classList.toggle("active", state.selectedIndex === state.safestIndex);
+    $("pick-shortest-btn").classList.toggle("active", state.selectedIndex === state.shortestIndex);
+    wrap.hidden = false;
+  }
+
+  function renderComparisonTable() {
+    const wrap = $("comparison-table-wrap");
+    const thead = $("comparison-table-head");
+    const tbody = $("comparison-table-body");
+    if (!wrap || state.alternatives.length < 2) {
+      if (wrap) wrap.hidden = true;
+      return;
+    }
+
+    thead.replaceChildren();
+    tbody.replaceChildren();
+
+    const headRow = document.createElement("tr");
+    const th0 = document.createElement("th");
+    th0.textContent = "Metric";
+    headRow.appendChild(th0);
+    state.alternatives.forEach((a) => {
+      const th = document.createElement("th");
+      th.textContent = "R" + a.routeNumber + (a.isRecommended ? " ★" : "");
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+
+    const rows = [
+      { label: "Distance", fn: (a) => formatDistance(a.distanceMeters) },
+      { label: "ETA", fn: (a) => formatMins(a.durationSeconds) },
+      { label: "Safety", fn: (a) => a.combinedScore + "/100" },
+      { label: "Cost (αT+βS)", fn: (a) => a.multiObjectiveCost !== undefined ? a.multiObjectiveCost.toFixed(2) : "—" },
+      { label: "Concerns", fn: (a) => String((a.featureCounts.totalHazards || 0) + ((a.safety && a.safety.availableData) ? (a.safety.reportCount || 0) : 0)) },
+      { label: "Coverage", fn: (a) => (a.dataCoverageLabel || "Partial") + " (" + (a.featureCounts.coveragePct || 0) + "%)" },
+    ];
+
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      const td0 = document.createElement("td");
+      td0.textContent = row.label;
+      tr.appendChild(td0);
+      state.alternatives.forEach((a) => {
+        const td = document.createElement("td");
+        td.textContent = row.fn(a);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    wrap.hidden = false;
+  }
+
+  function renderComparisonCards() {
+    const section = $("route-comparison");
+    const cardsWrap = $("route-cards");
+    if (!state.alternatives.length) {
+      section.hidden = true;
+      return;
+    }
+
+    const n = state.alternatives.length;
+    $("comparison-heading").textContent = n + (n === 1 ? " Route Found" : " Routes Found");
+    $("comparison-summary").textContent = state.comparisonSummary;
+    renderQuickPicks();
+    renderComparisonTable();
+    cardsWrap.replaceChildren();
+
+    state.alternatives.forEach((alt, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "route-card"
+        + (alt.isRecommended ? " is-recommended" : "")
+        + (alt.isShortest ? " is-shortest" : "")
+        + (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " is-risky" : "")
+        + (idx === state.selectedIndex ? " selected" : "");
+      card.setAttribute("aria-pressed", String(idx === state.selectedIndex));
+
+      const top = document.createElement("div");
+      top.className = "rc-top";
+      const title = document.createElement("span");
+      title.className = "rc-title";
+      title.textContent = "Route " + alt.routeNumber;
+      const badge = document.createElement("span");
+      badge.className = "rc-badge" + (alt.isRecommended ? " rec" : (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " risk" : (alt.isShortest ? " fast" : "")));
+      badge.textContent = alt.badge;
+      top.append(title, badge);
+
+      const stats = document.createElement("div");
+      stats.className = "rc-stats";
+      const scoreSpan = document.createElement("span");
+      scoreSpan.className = "rc-score";
+      scoreSpan.textContent = "Safety: " + alt.combinedScore + "/100";
+      const distSpan = document.createElement("span");
+      distSpan.textContent = formatDistance(alt.distanceMeters);
+      const timeSpan = document.createElement("span");
+      timeSpan.textContent = formatMins(alt.durationSeconds) + (alt.extraMinutesVsFastest > 0 ? " (+" + alt.extraMinutesVsFastest + " min)" : "");
+      stats.append(scoreSpan, distSpan, timeSpan);
+
+      const fc = alt.featureCounts || {};
+      const chips = document.createElement("div");
+      chips.className = "rc-chips";
+      [
+        { text: "Police: " + (fc.policeStations || 0), hazard: false },
+        { text: "Hospitals: " + (fc.hospitals || 0), hazard: false },
+        { text: "Clinics: " + (fc.clinics || 0), hazard: false },
+        { text: "Lights: " + (fc.streetlights || 0), hazard: false },
+        { text: "Hazards: " + (fc.totalHazards || 0), hazard: (fc.totalHazards || 0) > 0 },
+        { text: "Coverage: " + (fc.coveragePct || 0) + "%", hazard: (fc.coveragePct || 0) < 50 },
+      ].forEach((c) => {
+        const span = document.createElement("span");
+        span.className = "rc-chip" + (c.hazard ? " hazard" : "");
+        span.textContent = c.text;
+        chips.appendChild(span);
+      });
+
+      card.append(top, stats, chips);
+
+      if (Array.isArray(alt.strengths) && alt.strengths.length) {
+        const ul = document.createElement("ul");
+        ul.className = "rc-list pros";
+        alt.strengths.slice(0, 2).forEach((s) => {
+          const li = document.createElement("li");
+          li.textContent = s;
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      }
+
+      if (Array.isArray(alt.risks) && alt.risks.length) {
+        const ul = document.createElement("ul");
+        ul.className = "rc-list cons";
+        alt.risks.slice(0, 2).forEach((r) => {
+          const li = document.createElement("li");
+          li.textContent = r;
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      }
+
+      if (alt.whyNotRecommended) {
+        const why = document.createElement("p");
+        why.className = "rc-why-not";
+        why.textContent = alt.whyNotRecommended;
+        card.appendChild(why);
+      }
+
+      card.addEventListener("click", () => selectRoute(idx, false));
+      cardsWrap.appendChild(card);
+    });
+
+    section.hidden = false;
+  }
+
+  function renderSelectedRouteDetails(alt) {
+    const badgePill = $("route-badge-pill");
+    if (badgePill) {
+      badgePill.textContent = alt.badge;
+      badgePill.className = "rc-badge" + (alt.isRecommended ? " rec" : (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " risk" : " fast"));
+    }
+    const scorePill = $("route-score-pill");
+    if (scorePill) scorePill.textContent = "Safety Score " + alt.combinedScore + "/100";
+
+    $("route-selected-title").textContent = "Route " + alt.routeNumber;
+    $("route-names").textContent = state.origin.name + " → " + state.destination.name;
+    $("route-distance").textContent = formatDistance(alt.distanceMeters);
+    $("route-time").textContent = "about " + formatMins(alt.durationSeconds) + " walking";
+
+    const alertEl = $("severe-segment-alert");
+    if (alt.severeSegmentAlert) {
+      alertEl.textContent =
+        "Severe segment alert: " + alt.severeSegmentAlert.segmentId +
+        " scored " + alt.severeSegmentAlert.score + "/100 (" + alt.severeSegmentAlert.classification +
+        ") — do not rely on average score alone.";
+      alertEl.hidden = false;
+    } else {
+      alertEl.hidden = true;
+    }
+
+    $("route-info").hidden = false;
+    renderSafety(alt.safety);
+    renderInfraSafety(alt.infra, alt.nearestFacilities);
+  }
+
+  function selectRoute(index, shouldFit) {
+    if (!state.alternatives[index]) return;
+    state.selectedIndex = index;
+    const alt = state.alternatives[index];
+
+    SafeRouteMap.drawAlternatives(
+      state.alternatives,
+      state.selectedIndex,
+      state.origin,
+      state.destination,
+      (clickedIdx) => selectRoute(clickedIdx, false),
+      shouldFit
+    );
+
+    renderComparisonCards();
+    renderSelectedRouteDetails(alt);
+
+    // Keep the user's selected route index persisted for offline survival
+    if (Offline && state.origin && state.destination && state.alternatives.length) {
+      Offline.saveActiveSession(state);
+      renderSavedRoutes();
+    }
+  }
+
+  function renderSafety(s) {
+    const status = s && s.availableData !== false ? (s.status || "unavailable") : "unavailable";
+    const count = s ? (s.reportCount ?? s.totalReports ?? 0) : 0;
+    const titles = {
+      reports_found: count + " community reports near this route",
+      insufficient_data: "Not enough reports to describe this route",
+      no_reports: "No community reports for this route",
+      unavailable: "Safety information unavailable",
+    };
+    const panel = $("safety-info");
+    panel.className = "state-" + (titles[status] ? status : "unavailable");
+    $("safety-title").textContent = titles[status] || titles.unavailable;
+    $("safety-body").textContent = (s && (s.summary || s.dataLimitations)) ||
+      "Safety information could not be loaded for this route.";
+
+    const list = $("safety-counts");
+    list.replaceChildren();
+    const counts = (s && (s.countsByCategory || s.categories)) || {};
+    Object.entries(counts).filter(([, n]) => n > 0).forEach(([cat, n]) => {
+      const li = document.createElement("li");
+      li.textContent = SafeRouteMap.categoryLabel(cat) + ": " + n;
+      list.appendChild(li);
+    });
+    $("safety-severity").textContent = s && s.severity
+      ? "Average severity " + s.severity.average + " of 5, highest " + s.severity.max + "." : "";
+
+    const v = s && s.verification;
+    const verEl = $("safety-verification");
+    if (verEl) {
+      if (v && v.rawReportCount > 0) {
+        const parts = [
+          "Unique incidents: " + v.uniqueIncidentCount,
+          "Duplicates merged: " + v.duplicateCount,
+          "Avg freshness R(t): " + (v.avgFreshness !== null ? Math.round(v.avgFreshness * 100) + "%" : "n/a"),
+        ];
+        if (v.conflictCount > 0) parts.push("Conflicts flagged: " + v.conflictCount);
+        verEl.textContent = "Verification engine — " + parts.join(" · ");
+      } else {
+        verEl.textContent = "";
+      }
+    }
+
+    $("safety-note").textContent = (s && s.disclaimer) ||
+      "This is not a safety rating. Having no reports does not mean a route is safe.";
+    panel.hidden = false;
+  }
+
+  function renderInfraSafety(result, nearestFacilities) {
+    const panel = $("infra-safety-info");
+    if (!result || !result.ok || !result.overallAssessment) {
+      panel.hidden = true;
+      return;
+    }
+    const a = result.overallAssessment;
+    const activeLabel = state.safetyMode === "day" ? "Day" : "Night";
+    $("infra-safety-score").textContent =
+      activeLabel + " Infra Score: " + a.activeScore + "/100 (" + a.activeClassification + ") — Night: " + a.nightScore + ", Day: " + a.dayScore;
+
+    const facList = $("infra-facilities");
+    facList.replaceChildren();
+    (nearestFacilities || []).forEach((f) => {
+      const li = document.createElement("li");
+      li.textContent = f.name + " (" + f.category.replace(/_/g, " ") + ", " + f.distanceMeters + " m away)";
+      facList.appendChild(li);
+    });
+
+    const list = $("infra-safety-advisories");
+    list.replaceChildren();
+    (result.routeAdvisories || []).slice(0, 4).forEach((adv) => {
+      const li = document.createElement("li");
+      li.textContent = typeof adv === "string" ? adv : (adv.message || adv.text || "");
+      if (li.textContent) list.appendChild(li);
+    });
+    if (result.mapOverlayGeojson) {
+      SafeRouteMap.renderSafetyOverlay(result.mapOverlayGeojson);
+    }
+    panel.hidden = false;
+  }
+
+  // --- Live Weather ---
+  function renderWeather(w) {
+    const panel = $("weather-info");
+    if (!panel) return;
+    panel.className = "weather-panel level-" + (w.alertLevel || "normal");
+    $("weather-badge").textContent = w.condition || "Live";
+    $("weather-headline").textContent = w.headline || "";
+    const parts = [];
+    if (w.temperatureC !== null && w.temperatureC !== undefined) parts.push(w.temperatureC + "°C");
+    if (w.precipitationMm !== undefined) parts.push("Rain: " + w.precipitationMm + " mm/h");
+    if (w.next6hRainMm !== undefined) parts.push("Next 6h: " + w.next6hRainMm + " mm");
+    if (w.windKmh !== undefined) parts.push("Wind: " + w.windKmh + " km/h");
+    $("weather-metrics").textContent = parts.join(" · ");
+    $("weather-advisory").textContent = w.advisory || "";
+    $("weather-source").textContent = "Live data from " + (w.source || "Open-Meteo") + ".";
+  }
+
+  async function loadWeather(lat, lon) {
+    try {
+      const data = await SafeRouteAPI.getWeather(lat, lon);
+      renderWeather(data);
+    } catch (_) {
+      const panel = $("weather-info");
+      if (!panel) return;
+      panel.className = "weather-panel";
+      $("weather-badge").textContent = "Offline";
+      $("weather-headline").textContent = "Live weather unavailable while offline";
+      $("weather-metrics").textContent = "";
+      $("weather-advisory").textContent = "Your saved route remains visible. Reconnect to refresh live rain/flood alerts.";
+      $("weather-source").textContent = "";
+    }
+  }
+
+  // --- Live News ---
+  function renderNews(data) {
+    const list = $("news-list");
+    const statusEl = $("news-status");
+    const scopeEl = $("news-scope");
+    const discEl = $("news-disclaimer");
+    if (!list) return;
+
+    list.replaceChildren();
+    scopeEl.textContent = (data && data.scope) || "Bengaluru";
+    discEl.textContent = (data && data.disclaimer) || "";
+
+    const articles = (data && Array.isArray(data.articles)) ? data.articles : [];
+    if (articles.length === 0) {
+      statusEl.textContent = "No recent road or accident headlines found for this area.";
+      statusEl.hidden = false;
+      return;
+    }
+
+    statusEl.hidden = true;
+    articles.forEach((item) => {
+      const li = document.createElement("li");
+      li.className = "news-item";
+
+      const tags = document.createElement("div");
+      tags.className = "news-tags";
+      if (item.incidentCategory) {
+        const t1 = document.createElement("span");
+        t1.className = "news-tag cat";
+        t1.textContent = item.incidentCategory;
+        tags.appendChild(t1);
+      }
+      if (item.credibilityLabel) {
+        const t2 = document.createElement("span");
+        t2.className = "news-tag";
+        t2.textContent = item.credibilityLabel;
+        tags.appendChild(t2);
+      }
+      if (item.freshnessLabel) {
+        const t3 = document.createElement("span");
+        t3.className = "news-tag";
+        t3.textContent = item.freshnessLabel;
+        tags.appendChild(t3);
+      }
+
+      const a = document.createElement("a");
+      a.href = item.link;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = item.title;
+
+      const meta = document.createElement("div");
+      meta.className = "news-meta";
+      const when = item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : "";
+      meta.textContent = [item.source, item.mentionedArea, when].filter(Boolean).join(" · ");
+
+      li.append(tags, a, meta);
+      list.appendChild(li);
+    });
+  }
+
+  async function loadNews(area) {
+    const statusEl = $("news-status");
+    if (statusEl) {
+      statusEl.textContent = "Loading recent local road headlines...";
+      statusEl.hidden = false;
+    }
+    try {
+      const data = await SafeRouteAPI.getNews(area);
+      renderNews(data);
+    } catch (_) {
+      const list = $("news-list");
+      if (list) list.replaceChildren();
+      if (statusEl) {
+        statusEl.textContent = "Local road news is unavailable while offline.";
+        statusEl.hidden = false;
+      }
+    }
+  }
+
+  // --- Main Route Comparison Fetch (With Offline Fallback!) ---
+  async function fetchAndCompareRoutes(fitMap) {
+    if (!state.origin || !state.destination) return;
+    $("find-btn").disabled = true;
+    setStatus("Finding 3–4 walking corridors & evaluating safety...");
+
+    try {
+      const o = { lat: state.origin.lat, lon: state.origin.lon };
+      const d = { lat: state.destination.lat, lon: state.destination.lon };
+      const data = await SafeRouteAPI.getRoute(o, d, state.safetyMode, state.safetyWeight);
+
+      state.alternatives = Array.isArray(data.alternatives) && data.alternatives.length
+        ? data.alternatives
+        : [{
+            routeNumber: 1,
+            badge: "Route 1",
+            isRecommended: true,
+            isShortest: true,
+            isFastest: true,
+            extraMinutesVsFastest: 0,
+            combinedScore: 60,
+            distanceMeters: data.distanceMeters,
+            durationSeconds: data.durationSeconds,
+            geometry: data.geometry,
+            steps: data.steps,
+            safety: data.safety,
+            infra: null,
+            featureCounts: {},
+            nearestFacilities: [],
+            strengths: [],
+            risks: [],
+            whyNotRecommended: null,
+          }];
+      state.safestIndex = Number.isInteger(data.safestIndex) ? data.safestIndex : 0;
+      state.shortestIndex = Number.isInteger(data.shortestIndex) ? data.shortestIndex : 0;
+      state.preferredIndex = Number.isInteger(data.preferredIndex) ? data.preferredIndex : state.safestIndex;
+      state.comparisonSummary = data.comparisonSummary || "";
+      state.showingSavedOffline = false;
+      updateNetworkUI();
+
+      selectRoute(state.safestIndex, fitMap);
+
+      const midLat = (o.lat + d.lat) / 2;
+      const midLon = (o.lon + d.lon) / 2;
+      loadWeather(midLat, midLon);
+      loadNews(areaToken(state.origin.name));
+
+      setStatus("Found " + state.alternatives.length + (state.alternatives.length === 1 ? " route (saved for offline use)." : " distinct routes (Safest selected & saved offline)."));
+    } catch (err) {
+      // CRITICAL OFFLINE SURVIVAL: Never wipe out a previously saved route when network drops!
+      const saved = Offline ? Offline.findSavedRoute(state.origin, state.destination) : null;
+      if (saved) {
+        state.showingSavedOffline = true;
+        restoreSession(saved, false);
+        updateNetworkUI("Network lost — Loaded your saved offline route for " + state.origin.name + " → " + state.destination.name + ".");
+        setStatus("Offline: showing saved route.", false);
+      } else if (state.alternatives.length > 0) {
+        // Keep current active route visible on screen!
+        state.showingSavedOffline = true;
+        updateNetworkUI("Network error — Keeping your current active route visible so you don't lose your way.");
+        setStatus(err.message + " (Keeping active route on map.)", true);
+      } else {
+        setStatus(err.message, true);
+      }
+    } finally { updateFindBtn(); }
+  }
+
+  document.addEventListener("saferoute:reports-updated", (e) => {
+    if ((e.detail && e.detail.source) === "init" || !state.alternatives.length) return;
+    if (!Offline || Offline.isOnline()) fetchAndCompareRoutes(false);
+  });
+
+  function reset() {
+    KEYS.forEach((k) => { state[k] = null; $(k + "-input").value = ""; $(k + "-options").hidden = true; });
+    state.alternatives = [];
+    state.selectedIndex = 0;
+    state.showingSavedOffline = false;
+    if (Offline) Offline.clearActiveSession();
+    $("route-comparison").hidden = true;
+    $("route-info").hidden = true;
+    $("safety-info").hidden = true;
+    $("infra-safety-info").hidden = true;
+    SafeRouteMap.clearRoute();
+    updateFindBtn();
+    setStatus("");
+    updateNetworkUI();
+    loadWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon);
+    loadNews("Bengaluru");
+  }
+
+  $("pick-safest-btn").addEventListener("click", () => selectRoute(state.safestIndex, false));
+  $("pick-shortest-btn").addEventListener("click", () => selectRoute(state.shortestIndex, false));
+
+  const slider = $("safety-weight-slider");
+  if (slider) {
+    slider.addEventListener("input", () => {
+      state.safetyWeight = Number(slider.value) / 100;
+      syncWeightReadout();
+    });
+    slider.addEventListener("change", () => {
+      if (state.alternatives.length && (!Offline || Offline.isOnline())) fetchAndCompareRoutes(false);
+    });
+  }
+
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextMode = btn.dataset.mode === "day" ? "day" : "night";
+      if (nextMode === state.safetyMode) return;
+      state.safetyMode = nextMode;
+      syncModeButtons();
+      if (state.alternatives.length && (!Offline || Offline.isOnline())) {
+        fetchAndCompareRoutes(false);
+      }
+    });
+  });
+
+  KEYS.forEach((k) => {
+    $(k + "-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); searchPlace(k); } });
+  });
+  document.querySelectorAll("[data-search]").forEach((b) => b.addEventListener("click", () => searchPlace(b.dataset.search)));
+  $("search-form").addEventListener("submit", (e) => { e.preventDefault(); fetchAndCompareRoutes(true); });
+  $("reset-btn").addEventListener("click", reset);
+
+  // Startup: render saved routes, restore last active route automatically (offline-safe!), then load live weather & news
+  syncModeButtons();
+  syncWeightReadout();
+  updateNetworkUI();
+  renderSavedRoutes();
+
+  const lastActive = Offline ? Offline.getActiveSession() : null;
+  if (lastActive) {
+    restoreSession(lastActive, false);
+  }
+  loadWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon);
+  loadNews("Bengaluru");
+})();
