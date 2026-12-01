@@ -11,4 +11,4 @@ services:
       - key: VALHALLA_URL
         value: https://valhalla1.openstreetmap.de
       - key: NOMINATIM_USER_AGENT
-        value: SafeRoute-College-Project/1.0 (contact: ayushman.saferoute@gmail.com)
+        value: "SafeRoute-College-Project/1.0 (contact: 658akg@gmail.com)"
