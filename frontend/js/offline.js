@@ -129,19 +129,70 @@
     });
   }
 
+  const INSTALLED_KEY = "saferoute_pwa_installed";
+
+  function isStandaloneDisplay() {
+    try {
+      if (window.navigator && window.navigator.standalone === true) return true;
+      if (window.matchMedia) {
+        if (window.matchMedia("(display-mode: standalone)").matches) return true;
+        if (window.matchMedia("(display-mode: minimal-ui)").matches) return true;
+        if (window.matchMedia("(display-mode: fullscreen)").matches) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function isInstalled() {
+    if (isStandaloneDisplay()) return true;
+    try {
+      return localStorage.getItem(INSTALLED_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markInstalled() {
+    deferredInstallPrompt = null;
+    try { localStorage.setItem(INSTALLED_KEY, "1"); } catch (_) {}
+    document.dispatchEvent(new CustomEvent("saferoute:app-installed"));
+  }
+
   // Capture PWA "Install App" prompt for Android / Desktop Chrome
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
+    // If browser offers install prompt again (e.g., user uninstalled), clear old flag unless running standalone
+    if (!isStandaloneDisplay()) {
+      try { localStorage.removeItem(INSTALLED_KEY); } catch (_) {}
+    }
     deferredInstallPrompt = e;
-    document.dispatchEvent(new CustomEvent("saferoute:install-available"));
+    if (!isStandaloneDisplay()) {
+      document.dispatchEvent(new CustomEvent("saferoute:install-available"));
+    }
   });
+
+  window.addEventListener("appinstalled", () => {
+    markInstalled();
+  });
+
+  try {
+    if (window.matchMedia) {
+      window.matchMedia("(display-mode: standalone)").addEventListener("change", (ev) => {
+        if (ev.matches) markInstalled();
+      });
+    }
+  } catch (_) {}
 
   async function triggerInstall() {
     if (!deferredInstallPrompt) return false;
     deferredInstallPrompt.prompt();
     const choice = await deferredInstallPrompt.userChoice;
     deferredInstallPrompt = null;
-    return choice && choice.outcome === "accepted";
+    if (choice && choice.outcome === "accepted") {
+      markInstalled();
+      return true;
+    }
+    return false;
   }
 
   window.SafeRouteOffline = {
@@ -153,7 +204,8 @@
     findSavedRoute,
     cacheReports,
     getCachedReports,
-    canInstall: () => Boolean(deferredInstallPrompt),
+    isInstalled,
+    canInstall: () => !isInstalled() && Boolean(deferredInstallPrompt),
     triggerInstall,
   };
 })();
