@@ -98,29 +98,37 @@
 
     <div class="header-actions">
 
-      <span id="net-pill" class="net-pill online" title="Network status">Online</span>
+      <div class="header-row">
 
-      <div class="mode-toggle" role="group" aria-label="Safety scoring mode">
+        <span id="net-pill" class="net-pill online" title="Network status">Online</span>
 
-        <button type="button" class="mode-btn active" data-mode="night" aria-pressed="true">Night</button>
+        <div class="mode-toggle" role="group" aria-label="Safety scoring mode">
 
-        <button type="button" class="mode-btn" data-mode="day" aria-pressed="false">Day</button>
+          <button type="button" class="mode-btn active" data-mode="night" aria-pressed="true">Night</button>
+
+          <button type="button" class="mode-btn" data-mode="day" aria-pressed="false">Day</button>
+
+        </div>
 
       </div>
 
-      <button type="button" id="install-app-btn" class="ghost theme-btn" hidden>Install App</button>
+      <div class="header-row">
 
-      <button type="button" id="boundary-toggle" class="ghost theme-btn desktop-only-btn" aria-pressed="false" title="Show Indiranagar-Domlur GeoJSON pilot boundary">
+        <button type="button" id="boundary-toggle" class="ghost theme-btn desktop-only-btn" aria-pressed="false" title="Show Indiranagar-Domlur GeoJSON pilot boundary">
 
-        Pilot area
+          Pilot area
 
-      </button>
+        </button>
 
-      <button type="button" id="theme-toggle" class="ghost theme-btn" aria-pressed="false" aria-label="Toggle dark mode">
+        <button type="button" id="theme-toggle" class="ghost theme-btn" aria-pressed="false" aria-label="Toggle dark mode">
 
-        Dark mode
+          Dark mode
 
-      </button>
+        </button>
+
+        <button type="button" id="install-app-btn" class="ghost theme-btn" hidden>Install App</button>
+
+      </div>
 
     </div>
 
@@ -142,65 +150,49 @@
 
       &lt;div class=&quot;m-group&quot; data-m-tab=&quot;home&quot;&gt;
 
-        &lt;div id=&quot;home-install-banner&quot; class=&quot;home-install-banner&quot; hidden&gt;
+        &lt;form id=&quot;search-form&quot; class=&quot;search-box&quot; novalidate&gt;
 
-          &lt;div&gt;
+          &lt;div class=&quot;field&quot;&gt;
 
-            &lt;strong&gt;Install SafeRoute&lt;/strong&gt;
+            &lt;label for=&quot;origin-input&quot;&gt;From&lt;/label&gt;
 
-            &lt;span class=&quot;note&quot;&gt;Add to your home screen for quick &amp;amp; offline access&lt;/span&gt;
+            &lt;div class=&quot;row&quot;&gt;
+
+              &lt;input id=&quot;origin-input&quot; type=&quot;text&quot; placeholder=&quot;e.g. Indiranagar, Bengaluru&quot; autocomplete=&quot;off&quot;&gt;
+
+              &lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-search=&quot;origin&quot;&gt;Search&lt;/button&gt;
+
+            &lt;/div&gt;
+
+            &lt;ul id=&quot;origin-options&quot; class=&quot;options&quot; hidden&gt;&lt;/ul&gt;
 
           &lt;/div&gt;
 
-          &lt;button type=&quot;button&quot; id=&quot;home-install-btn&quot; class=&quot;home-install-btn&quot;&gt;Install App&lt;/button&gt;
+          &lt;div class=&quot;field&quot;&gt;
 
-        &lt;/div&gt;
+            &lt;label for=&quot;destination-input&quot;&gt;To&lt;/label&gt;
 
+            &lt;div class=&quot;row&quot;&gt;
 
+              &lt;input id=&quot;destination-input&quot; type=&quot;text&quot; placeholder=&quot;e.g. Domlur or Koramangala&quot; autocomplete=&quot;off&quot;&gt;
 
-        <form id="search-form" class="search-box" novalidate>
+              &lt;button type=&quot;button&quot; class=&quot;ghost&quot; data-search=&quot;destination&quot;&gt;Search&lt;/button&gt;
 
-          <div class="field">
+            &lt;/div&gt;
 
-            <label for="origin-input">From</label>
+            &lt;ul id=&quot;destination-options&quot; class=&quot;options&quot; hidden&gt;&lt;/ul&gt;
 
-            <div class="row">
+          &lt;/div&gt;
 
-              <input id="origin-input" type="text" placeholder="e.g. Indiranagar, Bengaluru" autocomplete="off">
+          &lt;div class=&quot;row actions&quot;&gt;
 
-              <button type="button" class="ghost" data-search="origin">Search</button>
+            &lt;button type=&quot;submit&quot; id=&quot;find-btn&quot; disabled&gt;Find Safest &amp;amp; Shortest Routes&lt;/button&gt;
 
-            </div>
+            &lt;button type=&quot;button&quot; id=&quot;reset-btn&quot; class=&quot;ghost&quot;&gt;Clear&lt;/button&gt;
 
-            <ul id="origin-options" class="options" hidden></ul>
+          &lt;/div&gt;
 
-          </div>
-
-          <div class="field">
-
-            <label for="destination-input">To</label>
-
-            <div class="row">
-
-              <input id="destination-input" type="text" placeholder="e.g. Domlur or Koramangala" autocomplete="off">
-
-              <button type="button" class="ghost" data-search="destination">Search</button>
-
-            </div>
-
-            <ul id="destination-options" class="options" hidden></ul>
-
-          </div>
-
-          <div class="row actions">
-
-            <button type="submit" id="find-btn" disabled>Find Safest &amp; Shortest Routes</button>
-
-            <button type="button" id="reset-btn" class="ghost">Clear</button>
-
-          </div>
-
-        </form>
+        &lt;/form&gt;
 
 
 
@@ -636,17 +628,9 @@
 
         <section class="profile-card">
 
-          <h2>SafeRoute Mobile App</h2>
+          <h2>Offline Route Storage</h2>
 
-          <p class="note">Your active route and up to 8 previous searches are saved automatically on this phone so you never lose your way if internet drops.</p>
-
-          <div class="profile-actions">
-
-            <button type="button" id="profile-boundary-btn" class="ghost">Toggle Pilot Boundary</button>
-
-            <button type="button" id="profile-theme-btn" class="ghost">Switch Light / Dark Theme</button>
-
-          </div>
+          <p class="note">Your active route and up to 8 previous searches are saved automatically on this device so you never lose your way if internet drops.</p>
 
         </section>
 
