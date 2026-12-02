@@ -71,23 +71,20 @@
     updateNetworkUI();
   });
 
-  // --- PWA Install App UI (Header + Top of Home; hidden permanently once installed) ---
+  // --- PWA Install App Button (Top Header right next to Light/Dark mode; hidden permanently once installed) ---
   function hideInstallUI() {
-    ["install-app-btn", "home-install-banner"].forEach((id) => {
-      const el = $(id);
-      if (el) el.hidden = true;
-    });
+    const btn = $("install-app-btn");
+    if (btn) btn.hidden = true;
   }
 
   function showInstallUI() {
+    const btn = $("install-app-btn");
+    if (!btn) return;
     if (Offline && typeof Offline.isInstalled === "function" && Offline.isInstalled()) {
-      hideInstallUI();
+      btn.hidden = true;
       return;
     }
-    ["install-app-btn", "home-install-banner"].forEach((id) => {
-      const el = $(id);
-      if (el) el.hidden = false;
-    });
+    btn.hidden = false;
   }
 
   if (Offline && typeof Offline.isInstalled === "function" && Offline.isInstalled()) {
@@ -99,10 +96,9 @@
   document.addEventListener("saferoute:install-available", showInstallUI);
   document.addEventListener("saferoute:app-installed", hideInstallUI);
 
-  ["install-app-btn", "home-install-btn"].forEach((id) => {
-    const btn = $(id);
-    if (!btn) return;
-    btn.addEventListener("click", async () => {
+  const installBtn = $("install-app-btn");
+  if (installBtn) {
+    installBtn.addEventListener("click", async () => {
       if (Offline && Offline.canInstall()) {
         const accepted = await Offline.triggerInstall();
         if (accepted) {
@@ -111,7 +107,7 @@
         }
       }
     });
-  });
+  }
 
   // --- Dark / Light Theme ---
   function getTheme() {
