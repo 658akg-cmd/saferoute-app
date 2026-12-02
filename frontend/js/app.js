@@ -71,23 +71,42 @@
     updateNetworkUI();
   });
 
-  // --- PWA Install App Button ---
-  function showInstallButtons() {
-    ["install-app-btn", "profile-install-btn"].forEach((id) => {
-      const btn = $(id);
-      if (btn) btn.hidden = false;
+  // --- PWA Install App UI (Header + Top of Home; hidden permanently once installed) ---
+  function hideInstallUI() {
+    ["install-app-btn", "home-install-banner"].forEach((id) => {
+      const el = $(id);
+      if (el) el.hidden = true;
     });
   }
-  document.addEventListener("saferoute:install-available", showInstallButtons);
 
-  ["install-app-btn", "profile-install-btn"].forEach((id) => {
+  function showInstallUI() {
+    if (Offline && typeof Offline.isInstalled === "function" && Offline.isInstalled()) {
+      hideInstallUI();
+      return;
+    }
+    ["install-app-btn", "home-install-banner"].forEach((id) => {
+      const el = $(id);
+      if (el) el.hidden = false;
+    });
+  }
+
+  if (Offline && typeof Offline.isInstalled === "function" && Offline.isInstalled()) {
+    hideInstallUI();
+  } else if (Offline && Offline.canInstall()) {
+    showInstallUI();
+  }
+
+  document.addEventListener("saferoute:install-available", showInstallUI);
+  document.addEventListener("saferoute:app-installed", hideInstallUI);
+
+  ["install-app-btn", "home-install-btn"].forEach((id) => {
     const btn = $(id);
     if (!btn) return;
     btn.addEventListener("click", async () => {
       if (Offline && Offline.canInstall()) {
         const accepted = await Offline.triggerInstall();
         if (accepted) {
-          btn.hidden = true;
+          hideInstallUI();
           setStatus("SafeRoute installed on your device!");
         }
       }
