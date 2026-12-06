@@ -42,12 +42,12 @@ function classifyIncident(title) {
   return 'Traffic Advisory';
 }
 
-function extractLocality(title) {
+function extractLocality(title, defaultCity = 'Bengaluru') {
   const lower = (title || '').toLowerCase();
   for (const loc of KNOWN_LOCALITIES) {
     if (lower.includes(loc.toLowerCase())) return loc;
   }
-  return 'Bengaluru';
+  return defaultCity;
 }
 
 function publisherCredibility(source) {
@@ -86,7 +86,7 @@ function extractTag(block, tagName) {
   return m ? decodeXmlEntities(m[1]) : '';
 }
 
-function parseRssItems(xmlText, limit = 5) {
+function parseRssItems(xmlText, limit = 5, defaultCity = 'Bengaluru') {
   const items = [];
   const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
   let match;
@@ -120,7 +120,7 @@ function parseRssItems(xmlText, limit = 5) {
       source: source || 'Local News',
       publishedAt,
       incidentCategory: classifyIncident(title),
-      mentionedArea: extractLocality(title),
+      mentionedArea: extractLocality(title, defaultCity),
       credibilityScore: cred.score,
       credibilityLabel: cred.label,
       freshnessScore: fresh.score,
@@ -135,7 +135,7 @@ function sanitizeArea(area) {
   return area.replace(/[^a-zA-Z0-9\s,-]/g, '').trim().slice(0, 60);
 }
 
-async function fetchRssQuery(query) {
+async function fetchRssQuery(query, defaultCity = 'Bengaluru') {
   const params = new URLSearchParams({
     q: query,
     hl: 'en-IN',
@@ -153,7 +153,7 @@ async function fetchRssQuery(query) {
     throw new AppError(502, 'NEWS_ERROR', `The news feed returned an error (${res.status}).`);
   }
   const xml = await res.text();
-  return parseRssItems(xml, 5);
+  return parseRssItems(xml, 5, defaultCity);
 }
 
 function isRaichurArea(area) {
@@ -173,10 +173,10 @@ async function getRoadSafetyNews(areaInput) {
   if (isRaichurArea(area)) {
     scope = 'Raichur';
     const raichurQuery = 'Raichur (accident OR rain OR flood OR traffic OR road OR police OR highway) when:30d';
-    articles = await fetchRssQuery(raichurQuery);
+    articles = await fetchRssQuery(raichurQuery, 'Raichur');
     if (articles.length === 0) {
       const broaderRaichur = 'Raichur Karnataka (road OR traffic OR weather OR civic OR safety) when:90d';
-      articles = await fetchRssQuery(broaderRaichur);
+      articles = await fetchRssQuery(broaderRaichur, 'Raichur');
     }
   } else {
     const cityQuery = '(Bengaluru OR Bangalore) (accident OR waterlogging OR flood OR "road closure" OR pothole OR traffic) when:14d';

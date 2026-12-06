@@ -183,17 +183,19 @@ function mapPhotonFeature(f) {
   };
 }
 
-async function geocodeWithPhoton(query) {
+async function geocodeWithPhoton(query, city) {
   // Bias Photon search directly toward IIIT Raichur & Raichur Main City
   const qLower = normalizeKey(query);
+  const isBlr = String(city || '').toLowerCase() === 'bengaluru';
+  const defaultCityName = isBlr ? 'Bengaluru' : 'Raichur';
   const biasedQuery = /(raichur|bengaluru|bangalore|hyderabad|karnataka|india)/.test(qLower)
     ? query
-    : `${query}, Raichur`;
+    : `${query}, ${defaultCityName}`;
 
   const params = new URLSearchParams({
     q: biasedQuery,
-    lat: '16.2010',
-    lon: '77.3900',
+    lat: isBlr ? '12.9716' : '16.2010',
+    lon: isBlr ? '77.6405' : '77.3900',
     limit: '5',
     lang: 'en',
   });
@@ -209,13 +211,15 @@ async function geocodeWithPhoton(query) {
   return features.map(mapPhotonFeature).filter(Boolean);
 }
 
-function geocodeLocalDirectory(query) {
+function geocodeLocalDirectory(query, city) {
   const q = normalizeKey(query);
   if (!q) return [];
   const tokens = q.split(' ').filter((t) => t.length >= 2);
   const scored = [];
 
-  ALL_LOCAL_PLACES.forEach((p) => {
+  const cLow = String(city || '').toLowerCase();
+  const pool = cLow === 'raichur' ? RAICHUR_PLACES : cLow === 'bengaluru' ? BENGALURU_PLACES : ALL_LOCAL_PLACES;
+  pool.forEach((p) => {
     const aliases = Array.isArray(p.aliases) ? p.aliases : [];
     const hay = (p.name + ' ' + p.displayName + ' ' + aliases.join(' ')).toLowerCase();
     let score = 0;
@@ -245,8 +249,9 @@ function geocodeLocalDirectory(query) {
 }
 
 /** `query` must already be validated. Returns { results, cached }. */
-async function geocode(query) {
-  const key = normalizeKey(query);
+async function geocode(query, city) {
+  const cityNorm = String(city || '').toLowerCase();
+  const key = (cityNorm ? cityNorm + ':' : '') + normalizeKey(query);
   const hit = cache.get(key);
   if (hit) return { results: hit, cached: true };
 
@@ -255,11 +260,13 @@ async function geocode(query) {
   // On live deployments, check verified IIIT Raichur & Raichur Main City directory FIRST
   // so common queries ("Bus stand", "Railway station", "IIIT Raichur", "Main city", "Gadwal", "RIMS")
   // ALWAYS return instant, exact Raichur results even when Nominatim blocks cloud IPs!
-  const localMatches = !isTestMock ? geocodeLocalDirectory(query) : [];
+  const localMatches = !isTestMock ? geocodeLocalDirectory(query, cityNorm) : [];
 
-  const a = config.pilotArea;
-  const searchQuery = (!isTestMock && !/(raichur|bengaluru|bangalore|hyderabad|karnataka|india)/.test(key))
-    ? `${query}, Raichur`
+  const a = cityNorm === 'bengaluru' ? (config.secondaryPilotArea || config.pilotArea) : config.pilotArea;
+  const targetCity = cityNorm === 'bengaluru' ? 'Bengaluru' : 'Raichur';
+  const qClean = normalizeKey(query);
+  const searchQuery = (!isTestMock && !/(raichur|bengaluru|bangalore|hyderabad|karnataka|india)/.test(qClean))
+    ? `${query}, ${targetCity}`
     : query;
 
   const params = new URLSearchParams({
@@ -319,7 +326,7 @@ async function geocode(query) {
     }
     console.warn('[geocoding] Nominatim failed/empty, trying Photon Raichur fallback:', err.message);
     try {
-      const photonResults = await geocodeWithPhoton(query);
+      const photonResults = await geocodeWithPhoton(query, cityNorm);
       if (photonResults.length > 0) {
         cache.set(key, photonResults);
         return { results: photonResults, cached: false };
