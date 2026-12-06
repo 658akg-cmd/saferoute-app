@@ -45,13 +45,35 @@ function parseTrip(body) {
     throw new AppError(502, 'INVALID_UPSTREAM_RESPONSE', 'The routing service returned invalid route geometry.');
   }
 
-  const steps = legs.flatMap((leg) =>
-    (leg.maneuvers || []).map((m) => ({
-      instruction: m.instruction || '',
-      distanceMeters: Math.round((m.length || 0) * 1000),
-      durationSeconds: Math.round(m.time || 0),
-    }))
-  );
+  function valhallaDirType(typeNum, instr) {
+    const low = String(instr || '').toLowerCase();
+    if (typeNum === 4 || typeNum === 5 || typeNum === 6 || low.includes('arrive') || low.includes('destination')) return 'arrive';
+    if (typeNum === 1 || typeNum === 2 || typeNum === 3) return 'depart';
+    if (low.includes('u-turn')) return 'uturn';
+    if (low.includes('right')) return 'right';
+    if (low.includes('left')) return 'left';
+    return 'straight';
+  }
+
+  let legOffset = 0;
+  const steps = [];
+  legs.forEach((leg, legIdx) => {
+    const legPts = decodePolyline(leg.shape, 6);
+    (leg.maneuvers || []).forEach((m) => {
+      const idx = Number.isInteger(m.begin_shape_index) ? Math.min(m.begin_shape_index, legPts.length - 1) : 0;
+      const pt = legPts[idx] || points[Math.min(legOffset, points.length - 1)] || [null, null];
+      steps.push({
+        instruction: (m.instruction || 'Continue walking').trim(),
+        streetName: Array.isArray(m.street_names) && m.street_names.length ? m.street_names[0] : '',
+        directionType: valhallaDirType(m.type, m.instruction),
+        distanceMeters: Math.round((m.length || 0) * 1000),
+        durationSeconds: Math.round(m.time || 0),
+        lat: Number.isFinite(pt[0]) ? pt[0] : null,
+        lon: Number.isFinite(pt[1]) ? pt[1] : null,
+      });
+    });
+    legOffset += legIdx === 0 ? legPts.length : Math.max(0, legPts.length - 1);
+  });
 
   return {
     mode: 'pedestrian',
@@ -66,13 +88,51 @@ function parseOsrmRoute(r) {
   if (!r || !r.geometry || !Array.isArray(r.geometry.coordinates) || r.geometry.coordinates.length < 2) {
     return null;
   }
-  const steps = (r.legs || []).flatMap((leg) =>
-    (leg.steps || []).map((s) => ({
-      instruction: (s.maneuver && s.maneuver.type ? s.maneuver.type + (s.name ? ' onto ' + s.name : '') : s.name) || 'Continue walking',
-      distanceMeters: Math.round(s.distance || 0),
-      durationSeconds: Math.round(s.duration || 0),
-    }))
-  );
+  function formatOsrmStep(s) {
+    const m = s.maneuver || {};
+    const type = m.type || '';
+    const mod = m.modifier || '';
+    const road = s.name ? ` onto ${s.name}` : '';
+    let instruction = 'Continue walking' + (s.name ? ` on ${s.name}` : '');
+    let directionType = 'straight';
+
+    if (type === 'depart') {
+      instruction = s.name ? `Start walking on ${s.name}` : 'Start walking along the route';
+      directionType = 'depart';
+    } else if (type === 'arrive') {
+      instruction = 'Arrive at your destination';
+      directionType = 'arrive';
+    } else if (mod.includes('uturn')) {
+      instruction = `Make a U-turn${road}`;
+      directionType = 'uturn';
+    } else if (mod.includes('right')) {
+      const prefix = mod.includes('slight') ? 'Keep right' : mod.includes('sharp') ? 'Take a sharp right' : 'Turn right';
+      instruction = `${prefix}${road}`;
+      directionType = 'right';
+    } else if (mod.includes('left')) {
+      const prefix = mod.includes('slight') ? 'Keep left' : mod.includes('sharp') ? 'Take a sharp left' : 'Turn left';
+      instruction = `${prefix}${road}`;
+      directionType = 'left';
+    } else if (type === 'roundabout' || type === 'rotary') {
+      instruction = `Take the roundabout${road}`;
+      directionType = 'straight';
+    }
+
+    const loc = Array.isArray(m.location) && m.location.length >= 2 ? m.location : [null, null];
+    const distM = Math.round(s.distance || 0);
+    const durS = Math.max(Math.round(s.duration || 0), Math.round(distM / 1.25));
+    return {
+      instruction,
+      streetName: s.name || '',
+      directionType,
+      distanceMeters: distM,
+      durationSeconds: durS,
+      lat: Number.isFinite(loc[1]) ? loc[1] : null,
+      lon: Number.isFinite(loc[0]) ? loc[0] : null,
+    };
+  }
+
+  const steps = (r.legs || []).flatMap((leg) => (leg.steps || []).map(formatOsrmStep));
   // OSRM foot profile duration is sometimes vehicle-scaled on public demo; ensure realistic pedestrian ETA (~1.25 m/s)
   const distM = Math.round(r.distance || 0);
   const rawDur = Math.round(r.duration || 0);

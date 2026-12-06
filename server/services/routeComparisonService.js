@@ -19,6 +19,115 @@ const INFRA_GEOJSON_PATH =
   process.env.INFRA_GEOJSON_PATH ||
   path.join(__dirname, '..', 'data', 'processed', 'all_safety_infrastructure.geojson');
 
+
+let cachedNamedLandmarks = null;
+
+function loadNamedLandmarks() {
+  if (cachedNamedLandmarks !== null) return cachedNamedLandmarks;
+  try {
+    if (!fs.existsSync(INFRA_GEOJSON_PATH)) {
+      cachedNamedLandmarks = [];
+      return cachedNamedLandmarks;
+    }
+    const raw = JSON.parse(fs.readFileSync(INFRA_GEOJSON_PATH, 'utf8'));
+    const list = [];
+    (raw.features || []).forEach((f) => {
+      const name = f && f.properties && typeof f.properties.name === 'string' ? f.properties.name.trim() : '';
+      if (!name || !f.geometry) return;
+      let lat = null;
+      let lon = null;
+      if (f.geometry.type === 'Point' && Array.isArray(f.geometry.coordinates)) {
+        lon = f.geometry.coordinates[0];
+        lat = f.geometry.coordinates[1];
+      } else if (f.geometry.type === 'Polygon' && Array.isArray(f.geometry.coordinates?.[0]?.[0])) {
+        lon = f.geometry.coordinates[0][0][0];
+        lat = f.geometry.coordinates[0][0][1];
+      }
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const cat = String(f.properties.category || '').replace(/_/g, ' ');
+        list.push({ name, category: cat, lat, lon });
+      }
+    });
+    cachedNamedLandmarks = list;
+  } catch (_) {
+    cachedNamedLandmarks = [];
+  }
+  return cachedNamedLandmarks;
+}
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function findNearestLandmark(lat, lon, maxMeters = 180) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const landmarks = loadNamedLandmarks();
+  let best = null;
+  let bestDist = maxMeters;
+  for (let i = 0; i < landmarks.length; i++) {
+    const lm = landmarks[i];
+    if (Math.abs(lm.lat - lat) > 0.0025 || Math.abs(lm.lon - lon) > 0.0025) continue;
+    const d = haversineMeters(lat, lon, lm.lat, lm.lon);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { name: lm.name, category: lm.category, distanceMeters: Math.round(d) };
+    }
+  }
+  return best;
+}
+
+function enrichRouteSteps(route) {
+  const coords = (route && route.geometry && route.geometry.coordinates) || [];
+  let rawSteps = Array.isArray(route && route.steps) ? route.steps : [];
+
+  if (rawSteps.length === 0 && coords.length >= 2) {
+    const first = coords[0];
+    const last = coords[coords.length - 1];
+    rawSteps = [
+      {
+        instruction: 'Start walking along the highlighted SafeRoute path',
+        directionType: 'depart',
+        distanceMeters: route.distanceMeters || 0,
+        durationSeconds: route.durationSeconds || 0,
+        lat: first[1],
+        lon: first[0],
+      },
+      {
+        instruction: 'Arrive at your destination',
+        directionType: 'arrive',
+        distanceMeters: 0,
+        durationSeconds: 0,
+        lat: last[1],
+        lon: last[0],
+      },
+    ];
+  }
+
+  return rawSteps.map((s, idx) => {
+    const lat = Number.isFinite(s.lat) ? s.lat : null;
+    const lon = Number.isFinite(s.lon) ? s.lon : null;
+    const lm = findNearestLandmark(lat, lon, 180);
+    return {
+      stepNumber: idx + 1,
+      instruction: s.instruction || 'Continue walking',
+      streetName: s.streetName || '',
+      directionType: s.directionType || 'straight',
+      distanceMeters: Number.isFinite(s.distanceMeters) ? s.distanceMeters : 0,
+      durationSeconds: Number.isFinite(s.durationSeconds) ? s.durationSeconds : 0,
+      lat,
+      lon,
+      landmark: lm ? `Near ${lm.name} (~${lm.distanceMeters} m)` : null,
+    };
+  });
+}
+
 function extractFeatureCounts(infra) {
   const byCat = (infra && infra.routeSummary && infra.routeSummary.uniqueCountsByCategory) || {};
   const policeStations = byCat.police_station || 0;
@@ -268,6 +377,7 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
       return {
         routeNumber: idx + 1,
         ...route,
+        steps: enrichRouteSteps(route),
         safety,
         infra,
         featureCounts,
