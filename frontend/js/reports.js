@@ -97,6 +97,7 @@ function buildPayload(formValues, photoData, presenceProof) {
     description: formValues.description.trim(),
     latitude: Number(formValues.lat),
     longitude: Number(formValues.lng),
+    authorName: formValues.authorName || "",
     isAnonymous: Boolean(formValues.isAnonymous),
     photoData: photoData || null,
     presenceProof: presenceProof || null
@@ -129,16 +130,7 @@ function startReports() {
 
   let compressedPhotoData = null;
 
-  function syncAuthGate() {
-    const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
-    if (authGate) authGate.hidden = Boolean(user);
-    form.hidden = !user;
-    if (user && authorHint) {
-      authorHint.textContent = anonCheckbox && anonCheckbox.checked
-        ? "Publicly shown as: Anonymous (Verified User) — your identity stays encrypted on the server."
-        : `Publicly shown as: ${user.name} (Verified Account)`;
-    }
-  }
+  function syncAuthGate() { form.hidden = false; }
 
   if (authGateBtn) {
     authGateBtn.addEventListener("click", () => {
@@ -227,6 +219,7 @@ function startReports() {
       severity: severityInput.value,
       lat: latitudeInput.value,
       lng: longitudeInput.value,
+      authorName: (document.getElementById("report-author-name")?.value || "").trim(),
       isAnonymous: anonCheckbox ? anonCheckbox.checked : false
     };
   }
@@ -316,11 +309,7 @@ function startReports() {
       flagBtn.className = "ghost loc-mini-btn";
       flagBtn.textContent = "Flag inaccurate";
       flagBtn.addEventListener("click", async () => {
-        const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
-        if (!user) {
-          if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
-          return;
-        }
+        // Direct community flagging (no login required)
         flagBtn.disabled = true;
         try {
           await window.SafeRouteAPI.flagReport(report.id);
@@ -389,12 +378,7 @@ function startReports() {
     event.preventDefault();
     if (submitButton.disabled) return;
 
-    const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
-    if (!user) {
-      showMessage("Please sign in to submit a verified report.", "error");
-      if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
-      return;
-    }
+    // Direct report submission enabled
 
     const values = getFormValues();
     const errors = validateReport(values);

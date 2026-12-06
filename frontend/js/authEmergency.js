@@ -1,24 +1,25 @@
-/* authEmergency.js: Encrypted Account Sign-In/Sign-Up, AES-256-GCM Emergency Contacts, and One-Tap SOS Help. */
+/* authEmergency.js: One-Tap Emergency SOS Help + On-Device Trusted Relatives (100% private in browser, zero login needed). */
 (function () {
   const $ = (id) => document.getElementById(id);
+  const CONTACTS_KEY = "saferoute_emergency_contacts_v1";
 
-  let currentUser = null;
-  let lastSosData = null;
-
-  function notifyAuthChanged() {
-    const authBtn = $("auth-open-btn");
-    if (authBtn) {
-      if (currentUser) {
-        const first = (currentUser.name || "Account").split(" ")[0];
-        authBtn.textContent = first;
-        authBtn.classList.add("signed-in");
-      } else {
-        authBtn.textContent = "Sign In";
-        authBtn.classList.remove("signed-in");
-      }
+  function loadContacts() {
+    try {
+      const list = JSON.parse(localStorage.getItem(CONTACTS_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (_) {
+      return [];
     }
-    renderAuthModalBody();
-    document.dispatchEvent(new CustomEvent("saferoute:auth-changed", { detail: { user: currentUser } }));
+  }
+
+  function saveContacts(list) {
+    try {
+      localStorage.setItem(CONTACTS_KEY, JSON.stringify(list.slice(0, 3)));
+    } catch (_) {}
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
   function openModal(id) {
@@ -31,176 +32,6 @@
     if (el) el.hidden = true;
   }
 
-  // --- Auth Modal Rendering ---
-  function renderAuthModalBody() {
-    const loggedOutView = $("auth-logged-out");
-    const loggedInView = $("auth-logged-in");
-    if (!loggedOutView || !loggedInView) return;
-
-    if (!currentUser) {
-      loggedOutView.hidden = false;
-      loggedInView.hidden = true;
-      return;
-    }
-
-    loggedOutView.hidden = true;
-    loggedInView.hidden = false;
-
-    if ($("acc-name")) $("acc-name").textContent = currentUser.name;
-    if ($("acc-email")) $("acc-email").textContent = currentUser.email;
-    const trustPct = Math.round((currentUser.trustScore ?? 1) * 100);
-    if ($("acc-trust")) {
-      $("acc-trust").textContent = `Trust Score: ${trustPct}% · ${currentUser.reportCount || 0} reports`;
-    }
-    renderEmergencyContactsList();
-  }
-
-  function renderEmergencyContactsList() {
-    const wrap = $("ec-list");
-    if (!wrap) return;
-    wrap.replaceChildren();
-    const contacts = (currentUser && currentUser.emergencyContacts) || [];
-    if (!contacts.length) {
-      const p = document.createElement("p");
-      p.className = "note";
-      p.textContent = "No emergency relatives saved yet. Add up to 3 trusted phone numbers (stored encrypted with AES-256-GCM).";
-      wrap.appendChild(p);
-      return;
-    }
-    contacts.forEach((c, idx) => {
-      const row = document.createElement("div");
-      row.className = "ec-item";
-      const info = document.createElement("div");
-      const strong = document.createElement("strong");
-      strong.textContent = `${c.name} (${c.relation || "Family"})`;
-      const small = document.createElement("small");
-      small.textContent = c.phone;
-      info.append(strong, document.createElement("br"), small);
-
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "ghost loc-mini-btn danger-ghost";
-      del.textContent = "Remove";
-      del.addEventListener("click", async () => {
-        const next = contacts.filter((_, i) => i !== idx);
-        try {
-          const data = await window.SafeRouteAPI.saveEmergencyContacts(next);
-          currentUser = data.user;
-          notifyAuthChanged();
-          setAuthMsg("Emergency contact removed.", false);
-        } catch (err) {
-          setAuthMsg(err.message, true);
-        }
-      });
-      row.append(info, del);
-      wrap.appendChild(row);
-    });
-  }
-
-  function setAuthMsg(text, isError) {
-    const el = $("auth-msg");
-    if (!el) return;
-    el.textContent = text || "";
-    el.style.color = isError ? "var(--error)" : "var(--teal)";
-  }
-
-  // Auth tab switching (Sign In vs Create Account)
-  document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mode = btn.dataset.authTab;
-      document.querySelectorAll("[data-auth-tab]").forEach((b) => b.classList.toggle("active", b === btn));
-      if ($("login-form")) $("login-form").hidden = mode !== "login";
-      if ($("register-form")) $("register-form").hidden = mode !== "register";
-      setAuthMsg("", false);
-    });
-  });
-
-  // Login submit
-  const loginForm = $("login-form");
-  if (loginForm) {
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      setAuthMsg("Signing in securely...", false);
-      try {
-        const data = await window.SafeRouteAPI.login({
-          email: $("login-email").value.trim(),
-          password: $("login-password").value,
-        });
-        currentUser = data.user;
-        loginForm.reset();
-        setAuthMsg("Signed in!", false);
-        notifyAuthChanged();
-        setTimeout(() => closeModal("auth-modal"), 450);
-      } catch (err) {
-        setAuthMsg(err.message, true);
-      }
-    });
-  }
-
-  // Register submit
-  const regForm = $("register-form");
-  if (regForm) {
-    regForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      setAuthMsg("Encrypting account with scrypt & AES-256-GCM...", false);
-      try {
-        const data = await window.SafeRouteAPI.register({
-          name: $("reg-name").value.trim(),
-          email: $("reg-email").value.trim(),
-          phone: $("reg-phone").value.trim(),
-          password: $("reg-password").value,
-        });
-        currentUser = data.user;
-        regForm.reset();
-        setAuthMsg("Encrypted account created!", false);
-        notifyAuthChanged();
-      } catch (err) {
-        setAuthMsg(err.message, true);
-      }
-    });
-  }
-
-  // Add Emergency Contact submit
-  const ecForm = $("ec-form");
-  if (ecForm) {
-    ecForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-      const existing = Array.isArray(currentUser.emergencyContacts) ? [...currentUser.emergencyContacts] : [];
-      if (existing.length >= 3) {
-        setAuthMsg("You can save up to 3 emergency relatives.", true);
-        return;
-      }
-      existing.push({
-        name: $("ec-name").value.trim(),
-        phone: $("ec-phone").value.trim(),
-        relation: $("ec-relation").value.trim() || "Family",
-      });
-      setAuthMsg("Encrypting & saving contact...", false);
-      try {
-        const data = await window.SafeRouteAPI.saveEmergencyContacts(existing);
-        currentUser = data.user;
-        ecForm.reset();
-        setAuthMsg("Relative saved with AES-256-GCM encryption!", false);
-        notifyAuthChanged();
-      } catch (err) {
-        setAuthMsg(err.message, true);
-      }
-    });
-  }
-
-  // Logout
-  const logoutBtn = $("logout-btn");
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", async () => {
-      try { await window.SafeRouteAPI.logout(); } catch (_) {}
-      currentUser = null;
-      notifyAuthChanged();
-      setAuthMsg("Signed out safely.", false);
-    });
-  }
-
-  // --- One-Tap Emergency SOS Modal ---
   function getBestCoords() {
     if (window.SafeRouteLocation && typeof window.SafeRouteLocation.getLastFix === "function") {
       const fix = window.SafeRouteLocation.getLastFix();
@@ -220,29 +51,17 @@
     const wrap = $("sos-relatives-list");
     if (!wrap) return;
     wrap.replaceChildren();
-    const contacts = (currentUser && currentUser.emergencyContacts) || [];
+    const contacts = loadContacts();
     const msg = buildSosMessage(coords);
 
     if (!contacts.length) {
       const p = document.createElement("p");
       p.className = "note";
-      p.textContent = currentUser
-        ? "No relatives saved yet. Open your Account to add up to 3 encrypted emergency contacts."
-        : "Sign in and save your relatives' phone numbers so you can alert them in 1 tap with your live GPS.";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ghost";
-      btn.style.marginTop = "6px";
-      btn.textContent = currentUser ? "Add Relatives Now" : "Sign In to Add Relatives";
-      btn.addEventListener("click", () => {
-        closeModal("sos-modal");
-        openModal("auth-modal");
-      });
-      wrap.append(p, btn);
+      p.textContent = "No relatives saved yet. Add up to 3 phone numbers below (saved privately on this device only).";
+      wrap.appendChild(p);
       return;
     }
 
-    // One-tap SMS all relatives
     const allPhones = contacts.map((c) => c.phone.replace(/[^\d+]/g, "")).filter(Boolean).join(",");
     if (allPhones) {
       const smsAll = document.createElement("a");
@@ -252,7 +71,7 @@
       wrap.appendChild(smsAll);
     }
 
-    contacts.forEach((c) => {
+    contacts.forEach((c, idx) => {
       const cleanNum = c.phone.replace(/[^\d+]/g, "");
       const waNum = cleanNum.replace(/^\+/, "");
       const row = document.createElement("div");
@@ -276,14 +95,21 @@
       waA.rel = "noopener noreferrer";
       waA.textContent = "WhatsApp";
 
-      btns.append(callA, waA);
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "ghost loc-mini-btn danger-ghost";
+      rmBtn.textContent = "✕";
+      rmBtn.title = "Remove contact";
+      rmBtn.addEventListener("click", () => {
+        const next = loadContacts().filter((_, i) => i !== idx);
+        saveContacts(next);
+        renderSosRelatives(getBestCoords());
+      });
+
+      btns.append(callA, waA, rmBtn);
       row.append(nameEl, btns);
       wrap.appendChild(row);
     });
-  }
-
-  function escapeHtml(s) {
-    return String(s || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
   function renderNearestFacilities(data) {
@@ -320,7 +146,16 @@
     });
   }
 
-  async function openSosModal() {
+  async function loadSosBackend(coords) {
+    try {
+      const data = await window.SafeRouteAPI.triggerSos(coords ? coords.lat : null, coords ? coords.lon : null);
+      renderNearestFacilities(data);
+    } catch (_) {
+      renderNearestFacilities(null);
+    }
+  }
+
+  function openSosModal() {
     openModal("sos-modal");
     const statusEl = $("sos-gps-status");
     const coords = getBestCoords();
@@ -356,19 +191,22 @@
     }
   }
 
-  async function loadSosBackend(coords) {
-    try {
-      const data = await window.SafeRouteAPI.triggerSos(coords ? coords.lat : null, coords ? coords.lon : null);
-      lastSosData = data;
-      renderNearestFacilities(data);
-    } catch (_) {
-      renderNearestFacilities(null);
-    }
+  const sosContactForm = $("sos-ec-form");
+  if (sosContactForm) {
+    sosContactForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = ($("sos-ec-name").value || "").trim();
+      const phone = ($("sos-ec-phone").value || "").trim();
+      const relation = ($("sos-ec-relation").value || "Family").trim();
+      if (name.length < 2 || !/^[+\d\s()-]{7,20}$/.test(phone)) return;
+      const list = loadContacts();
+      if (list.length >= 3) return;
+      list.push({ name, phone, relation });
+      saveContacts(list);
+      sosContactForm.reset();
+      renderSosRelatives(getBestCoords());
+    });
   }
-
-  // Wire header buttons & modal close buttons
-  const authOpenBtn = $("auth-open-btn");
-  if (authOpenBtn) authOpenBtn.addEventListener("click", () => openModal("auth-modal"));
 
   const sosOpenBtn = $("sos-open-btn");
   if (sosOpenBtn) sosOpenBtn.addEventListener("click", openSosModal);
@@ -383,22 +221,5 @@
     });
   });
 
-  // Expose helper for reports.js & app.js
-  window.SafeRouteAuth = {
-    getUser: () => currentUser,
-    openAuthModal: () => openModal("auth-modal"),
-    openSosModal,
-    getLastSos: () => lastSosData,
-  };
-
-  // Restore active encrypted session on page load
-  (async function initSession() {
-    try {
-      const data = await window.SafeRouteAPI.getMe();
-      currentUser = data && data.user ? data.user : null;
-    } catch (_) {
-      currentUser = null;
-    }
-    notifyAuthChanged();
-  })();
+  window.SafeRouteAuth = { openSosModal };
 })();
