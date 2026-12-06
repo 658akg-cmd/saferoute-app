@@ -96,8 +96,7 @@
     </div>
 
     <div class="drawer-section">
-      <div class="drawer-label">Account &amp; Safety</div>
-      <button type="button" id="auth-open-btn" class="drawer-item-btn">Sign In / Encrypted Account</button>
+      <div class="drawer-label">Emergency Help</div>
       <button type="button" id="drawer-sos-btn" class="drawer-item-btn danger-ghost">Open Emergency SOS Panel</button>
     </div>
 
@@ -309,15 +308,9 @@
       <div class="m-group" data-m-tab="report">
         <section id="report-section">
           <h2>Report an Issue</h2>
-          <p class="note">Reports require a signed-in SafeRoute account to prevent spam. You can still post publicly as Anonymous.</p>
+          <p class="note">Help fellow walkers stay safe. Add a photo or pin the location — if your live GPS passed nearby recently, it is automatically GPS-verified.</p>
 
-          <div id="report-auth-gate" class="auth-gate-box">
-            <strong>Sign in to submit a verified report</strong>
-            <p class="note">Your account data is encrypted with AES-256-GCM &amp; scrypt. You can choose to hide your name publicly.</p>
-            <button type="button" id="report-auth-gate-btn">Sign In / Create Account</button>
-          </div>
-
-          <form id="report-form" novalidate hidden>
+          <form id="report-form" novalidate>
             <!-- Mockup-style Tappable Category Tile Grid -->
             <div class="cat-tile-grid" id="cat-tile-grid" role="group" aria-label="Quick issue category selector">
               <button type="button" class="cat-tile" data-cat="pothole">Pothole</button>
@@ -403,14 +396,15 @@
             </div>
 
             <div class="field anon-toggle-box">
-              <label class="anon-label">
+              <label for="report-author-name">Your Name (optional)</label>
+              <input type="text" id="report-author-name" maxlength="50" placeholder="Leave blank or tick anonymous">
+              <label class="anon-label" style="margin-top:6px;">
                 <input type="checkbox" id="report-anonymous">
-                <span>Post anonymously (hide my name publicly)</span>
+                <span>Post anonymously</span>
               </label>
-              <p id="report-author-hint" class="note"></p>
             </div>
 
-            <button type="submit" id="report-submit">Submit Verified Report</button>
+            <button type="submit" id="report-submit">Submit Report</button>
             <p id="report-message" aria-live="polite"></p>
           </form>
 
@@ -467,66 +461,6 @@
   <script src="js/map.js"></script>
   <script src="js/validation.js"></script>
 
-  <!-- Encrypted Account Modal (Sign In / Sign Up / Emergency Relatives) -->
-  <div id="auth-modal" class="sr-modal-backdrop" hidden>
-    <div class="sr-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-      <div class="panel-header">
-        <h2 id="auth-modal-title">SafeRoute Encrypted Account</h2>
-        <button type="button" class="ghost loc-mini-btn" data-close-modal="auth-modal">Close</button>
-      </div>
-      <p class="note enc-badge">Protected with scrypt password hashing, AES-256-GCM encrypted storage &amp; HttpOnly signed sessions.</p>
-
-      <div id="auth-logged-out">
-        <div class="auth-tabs">
-          <button type="button" class="ghost active" data-auth-tab="login">Sign In</button>
-          <button type="button" class="ghost" data-auth-tab="register">Create Account</button>
-        </div>
-
-        <form id="login-form" class="auth-form">
-          <label for="login-email">Email</label>
-          <input type="email" id="login-email" required autocomplete="email" placeholder="you@example.com">
-          <label for="login-password">Password</label>
-          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Your password">
-          <button type="submit">Sign In Securely</button>
-        </form>
-
-        <form id="register-form" class="auth-form" hidden>
-          <label for="reg-name">Full Name</label>
-          <input type="text" id="reg-name" required minlength="2" maxlength="60" placeholder="Your name">
-          <label for="reg-email">Email</label>
-          <input type="email" id="reg-email" required autocomplete="email" placeholder="you@example.com">
-          <label for="reg-phone">Phone (optional, encrypted)</label>
-          <input type="tel" id="reg-phone" placeholder="+91 9876543210">
-          <label for="reg-password">Password (min 8 characters)</label>
-          <input type="password" id="reg-password" required minlength="8" autocomplete="new-password" placeholder="Create strong password">
-          <button type="submit">Create Encrypted Account</button>
-        </form>
-      </div>
-
-      <div id="auth-logged-in" hidden>
-        <div class="acc-summary">
-          <strong id="acc-name"></strong>
-          <div id="acc-email" class="note"></div>
-          <div id="acc-trust" class="score-pill" style="display:inline-block;margin-top:6px;"></div>
-        </div>
-
-        <h3 style="margin:14px 0 6px;font-size:.92rem;">Encrypted Emergency Relatives (up to 3)</h3>
-        <div id="ec-list" class="ec-list"></div>
-
-        <form id="ec-form" class="auth-form" style="margin-top:10px;">
-          <input type="text" id="ec-name" required minlength="2" placeholder="Relative name (e.g. Mom)">
-          <input type="tel" id="ec-phone" required placeholder="Phone (e.g. +91 9876543210)">
-          <input type="text" id="ec-relation" placeholder="Relation (e.g. Mother, Friend)">
-          <button type="submit">Save Encrypted Relative</button>
-        </form>
-
-        <button type="button" id="logout-btn" class="ghost danger-ghost" style="width:100%;margin-top:10px;">Sign Out</button>
-      </div>
-
-      <p id="auth-msg" class="note" style="margin-top:8px;font-weight:600;"></p>
-    </div>
-  </div>
-
   <!-- One-Tap Emergency SOS Modal -->
   <div id="sos-modal" class="sr-modal-backdrop" hidden>
     <div class="sr-modal sos-modal-card" role="dialog" aria-modal="true" aria-labelledby="sos-modal-title">
@@ -546,6 +480,12 @@
 
       <h3 style="margin:14px 0 6px;font-size:.88rem;">Alert Your Saved Relatives</h3>
       <div id="sos-relatives-list" class="sos-rel-list"></div>
+      <form id="sos-ec-form" class="auth-form" style="margin-top:8px;">
+        <input type="text" id="sos-ec-name" required minlength="2" placeholder="Add relative name (e.g. Mom)">
+        <input type="tel" id="sos-ec-phone" required placeholder="Phone (e.g. +91 9876543210)">
+        <input type="text" id="sos-ec-relation" placeholder="Relation (e.g. Mother, Friend)">
+        <button type="submit" class="ghost">Save Relative on This Phone</button>
+      </form>
 
       <h3 style="margin:14px 0 6px;font-size:.88rem;">Nearest Police &amp; Hospitals</h3>
       <div id="sos-nearby-list" class="sos-rel-list">Loading nearby help...</div>
