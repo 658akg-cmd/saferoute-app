@@ -152,20 +152,28 @@
     pickerLayer.clearLayers();
   }
 
-  // --- Live user location (blue dot + accuracy circle) ---
+  // --- Live user location (Google Maps-style pulsing blue dot + accuracy circle) ---
   let userDot = null;
   let userAccuracy = null;
+  let lastUserPos = null;
 
   function showUserLocation(lat, lng, accuracy) {
+    lastUserPos = [lat, lng];
     const safeAcc = Number.isFinite(accuracy) && accuracy > 0 ? Math.min(accuracy, 1500) : 0;
     const tip = safeAcc > 0 ? "You are here (±" + Math.round(accuracy) + " m)" : "You are here";
     if (!userDot) {
       userAccuracy = L.circle([lat, lng], {
-        radius: safeAcc, color: "#2a7de1", weight: 1, fillColor: "#2a7de1", fillOpacity: 0.14,
+        radius: safeAcc, color: "#2563eb", weight: 1, fillColor: "#2563eb", fillOpacity: 0.14,
       }).addTo(locationLayer);
-      userDot = L.circleMarker([lat, lng], {
-        radius: 8, color: "#ffffff", weight: 3, fillColor: "#2a7de1", fillOpacity: 1,
-      }).bindTooltip(tip).addTo(locationLayer);
+      const pulseIcon = L.divIcon({
+        className: "",
+        html: '<div class="user-gps-pulse"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      userDot = L.marker([lat, lng], { icon: pulseIcon, zIndexOffset: 1000 })
+        .bindTooltip(tip)
+        .addTo(locationLayer);
       map.setView([lat, lng], Math.max(map.getZoom(), 16));
     } else {
       userDot.setLatLng([lat, lng]).setTooltipContent(tip);
@@ -174,10 +182,23 @@
     }
   }
 
+  function recenterOnUser() {
+    if (lastUserPos) {
+      map.setView(lastUserPos, Math.max(map.getZoom(), 16));
+    }
+  }
+
+  function focusPoint(lat, lng) {
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      map.setView([lat, lng], Math.max(map.getZoom(), 17));
+    }
+  }
+
   function clearUserLocation() {
     locationLayer.clearLayers();
     userDot = null;
     userAccuracy = null;
+    lastUserPos = null;
   }
 
   function refreshSize() {
@@ -197,6 +218,8 @@
     enableLocationPicker,
     clearPickerPin,
     showUserLocation,
+    recenterOnUser,
+    focusPoint,
     clearUserLocation,
     refreshSize,
     categoryLabel,
