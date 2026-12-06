@@ -299,6 +299,21 @@
     setStatus(state.origin && state.destination ? "Ready. Press Find Safest & Shortest Routes." : "Now choose the other place.");
   }
 
+  // Location tracking (location.js): "Use my location" sets the starting point.
+  document.addEventListener("saferoute:use-as-origin", (e) => {
+    const { lat, lon } = e.detail;
+    state.origin = { lat, lon, name: "My current location", isCurrent: true };
+    $("origin-input").value = state.origin.name;
+    $("origin-options").hidden = true;
+    updateFindBtn();
+    loadWeather(lat, lon);
+    setStatus(
+      state.destination
+        ? "Ready. Press Find Safest & Shortest Routes."
+        : "Start set to your current location. Now enter your destination."
+    );
+  });
+
   // --- Quick-Pick Bar & Comparison Table ---
   function renderQuickPicks() {
     const wrap = $("quick-picks");
@@ -760,7 +775,7 @@
       const midLat = (o.lat + d.lat) / 2;
       const midLon = (o.lon + d.lon) / 2;
       loadWeather(midLat, midLon);
-      loadNews(areaToken(state.origin.name));
+      loadNews(areaToken(state.origin.isCurrent ? state.destination.name : state.origin.name));
 
       setStatus("Found " + state.alternatives.length + (state.alternatives.length === 1 ? " route (saved for offline use)." : " distinct routes (Safest selected & saved offline)."));
     } catch (err) {

@@ -28,6 +28,7 @@
   const safetyOverlayLayer = L.layerGroup().addTo(map);
   const reportLayer = L.layerGroup().addTo(map);
   const pickerLayer = L.layerGroup().addTo(map);
+  const locationLayer = L.layerGroup().addTo(map); // live user GPS position (location.js)
 
   function setPilotBoundary(geojsonFeature, visible) {
     boundaryLayer.clearLayers();
@@ -151,6 +152,34 @@
     pickerLayer.clearLayers();
   }
 
+  // --- Live user location (blue dot + accuracy circle) ---
+  let userDot = null;
+  let userAccuracy = null;
+
+  function showUserLocation(lat, lng, accuracy) {
+    const safeAcc = Number.isFinite(accuracy) && accuracy > 0 ? Math.min(accuracy, 1500) : 0;
+    const tip = safeAcc > 0 ? "You are here (±" + Math.round(accuracy) + " m)" : "You are here";
+    if (!userDot) {
+      userAccuracy = L.circle([lat, lng], {
+        radius: safeAcc, color: "#2a7de1", weight: 1, fillColor: "#2a7de1", fillOpacity: 0.14,
+      }).addTo(locationLayer);
+      userDot = L.circleMarker([lat, lng], {
+        radius: 8, color: "#ffffff", weight: 3, fillColor: "#2a7de1", fillOpacity: 1,
+      }).bindTooltip(tip).addTo(locationLayer);
+      map.setView([lat, lng], Math.max(map.getZoom(), 16));
+    } else {
+      userDot.setLatLng([lat, lng]).setTooltipContent(tip);
+      userAccuracy.setLatLng([lat, lng]).setRadius(safeAcc);
+      if (!map.getBounds().contains([lat, lng])) map.panTo([lat, lng]);
+    }
+  }
+
+  function clearUserLocation() {
+    locationLayer.clearLayers();
+    userDot = null;
+    userAccuracy = null;
+  }
+
   function refreshSize() {
     setTimeout(() => map.invalidateSize(), 60);
   }
@@ -167,6 +196,8 @@
     showReportMarkers,
     enableLocationPicker,
     clearPickerPin,
+    showUserLocation,
+    clearUserLocation,
     refreshSize,
     categoryLabel,
   };
