@@ -26,6 +26,7 @@ module.exports = {
     minIntervalMs: num(process.env.NOMINATIM_MIN_INTERVAL_MS, 1100),
     maxQueue: 10,
   },
-  // Expanded Central & East Bengaluru pilot area (Indiranagar, Domlur, Koramangala, Ulsoor, MG Road, HAL)
-  pilotArea: { minLat: 12.91, maxLat: 13.02, minLon: 77.57, maxLon: 77.69 },
+  // Enforced IIIT Raichur Campus (Wadavatti, Gadwal Rd) & Raichur Main City service zone
+  pilotArea: { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 },
+  secondaryPilotArea: { minLat: 12.91, maxLat: 13.02, minLon: 77.57, maxLon: 77.69 },
 };

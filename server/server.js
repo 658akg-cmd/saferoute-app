@@ -130,14 +130,14 @@ app.get('/api/health', (req, res) =>
 );
 
 app.get('/api/pilot-boundary', (req, res) => {
-  const b = PILOT_BBOX || { minLat: 12.95, maxLat: 12.995, minLon: 77.62, maxLon: 77.66 };
+  const b = config.pilotArea || { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 };
   res.json({
     success: true,
     data: {
       type: 'Feature',
       properties: {
-        name: 'Indiranagar–Domlur High-Detail Safety Pilot Area',
-        description: 'GeoJSON Polygon bounding box where street-level lights, police, hospitals, clinics, and hazards are mapped.',
+        name: 'IIIT Raichur (Wadavatti) & Raichur Main City Focus Zone',
+        description: 'Enforced student safety zone covering IIIT Raichur Permanent Campus, Gadwal Road, Raichur Junction, Bus Stand, RIMS Hospital, and Raichur Main City.',
       },
       geometry: {
         type: 'Polygon',
