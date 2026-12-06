@@ -58,6 +58,10 @@ function ensureExtraColumns(db) {
       ['author_display', 'TEXT'],
       ['is_anonymous', 'INTEGER DEFAULT 0'],
       ['photo_data', 'TEXT'],
+      ['photo_hash', 'TEXT'],
+      ['verification_tier', 'TEXT'],
+      ['presence_score', 'REAL DEFAULT 0'],
+      ['elapsed_minutes', 'INTEGER'],
       ['flags', 'INTEGER DEFAULT 0'],
     ];
     additions.forEach(([name, spec]) => {
@@ -109,6 +113,7 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
             const [
               category, severity, description, latitude, longitude,
               author_id = null, author_display = null, is_anonymous = 0, photo_data = null,
+              photo_hash = null, verification_tier = null, presence_score = 0, elapsed_minutes = null,
             ] = params;
             const row = {
               id: state.nextId++,
@@ -121,6 +126,10 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
               author_display,
               is_anonymous: is_anonymous ? 1 : 0,
               photo_data,
+              photo_hash,
+              verification_tier,
+              presence_score,
+              elapsed_minutes,
               flags: 0,
               created_at: new Date().toISOString(),
             };
@@ -142,6 +151,10 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
           if (/WHERE id = \?/i.test(normalized)) {
             const id = Number(params[0]);
             return state.rows.find((r) => r.id === id);
+          }
+          if (/WHERE photo_hash = \?/i.test(normalized)) {
+            const h = String(params[0] || '');
+            return state.rows.find((r) => r.photo_hash && r.photo_hash === h);
           }
           return undefined;
         },
