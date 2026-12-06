@@ -183,10 +183,11 @@ function createReport(db, body, user = null) {
     verificationTier = 'Photo Attached (Delayed)';
   }
 
+  const rawName = typeof body.authorName === 'string' ? body.authorName.trim().slice(0, 50) : '';
   const authorId = user && user.id ? user.id : null;
-  const authorDisplay = user
-    ? (v.isAnonymous ? 'Anonymous (Verified User)' : user.name)
-    : 'Community Contributor';
+  const authorDisplay = v.isAnonymous
+    ? 'Anonymous'
+    : (rawName || (user && user.name) || 'Community Contributor');
   const info = db.prepare(
     `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data, photo_hash, verification_tier, presence_score, elapsed_minutes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
