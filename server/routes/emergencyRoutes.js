@@ -18,6 +18,15 @@ const HELPLINES_INDIA = [
   { label: 'Women Helpline', number: '1091', type: 'women' },
 ];
 
+
+const RAICHUR_EMERGENCY_FACILITIES = [
+  { name: 'Netaji Nagar Police Station, Raichur', category: 'police_station', lat: 16.2056, lon: 77.3502 },
+  { name: 'Sadar Bazar Police Station, Raichur', category: 'police_station', lat: 16.2019, lon: 77.3568 },
+  { name: 'RIMS Hospital (Raichur Institute of Medical Sciences)', category: 'hospital', lat: 16.2290, lon: 77.3620 },
+  { name: 'Navodaya Medical College Hospital, Raichur', category: 'hospital', lat: 16.1835, lon: 77.3720 },
+  { name: 'IIIT Raichur Main Gate Security (Wadavatti)', category: 'police_station', lat: 16.19415, lon: 77.44011 },
+];
+
 let cachedFacilities = null;
 
 function loadEmergencyFacilities() {
@@ -25,7 +34,7 @@ function loadEmergencyFacilities() {
   try {
     if (!fs.existsSync(INFRA_GEOJSON_PATH)) return [];
     const raw = JSON.parse(fs.readFileSync(INFRA_GEOJSON_PATH, 'utf8'));
-    const list = [];
+    const list = [...RAICHUR_EMERGENCY_FACILITIES];
     (raw.features || []).forEach((f) => {
       const cat = f && f.properties && f.properties.category;
       if (cat !== 'police_station' && cat !== 'hospital' && cat !== 'clinic') return;
@@ -75,8 +84,8 @@ function findNearestByCategory(lat, lon) {
 router.get('/nearby', (req, res) => {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
-  const useLat = Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : 12.9716;
-  const useLon = Number.isFinite(lon) && Math.abs(lon) <= 180 ? lon : 77.6405;
+  const useLat = Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : 16.19415;
+  const useLon = Number.isFinite(lon) && Math.abs(lon) <= 180 ? lon : 77.44011;
   const nearest = findNearestByCategory(useLat, useLon);
   res.json({
     success: true,
@@ -96,7 +105,7 @@ router.post('/sos', attachUser, (req, res) => {
   if (req.user && hasCoords) {
     logUserSos(req.user.id, lat, lon);
   }
-  const nearest = findNearestByCategory(hasCoords ? lat : 12.9716, hasCoords ? lon : 77.6405);
+  const nearest = findNearestByCategory(hasCoords ? lat : 16.19415, hasCoords ? lon : 77.44011);
   const mapsUrl = hasCoords ? `https://maps.google.com/?q=${lat.toFixed(6)},${lon.toFixed(6)}` : '';
   const alertText = hasCoords
     ? `SOS EMERGENCY! I need help right now. My live GPS location: ${mapsUrl} (sent via SafeRoute)`
