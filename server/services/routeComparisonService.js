@@ -445,8 +445,8 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
 
     let badge = 'Alternative';
     if (hasHardConstraint) badge = 'Road Blockage Alert';
-    else if (isRecommended && isShortest) badge = 'Safest & Shortest';
-    else if (isRecommended) badge = 'Safest (Recommended)';
+    else if (isRecommended && isShortest) badge = r.dataCoverageLabel === 'Limited' ? 'Best Available (Limited Data)' : 'Safest & Shortest';
+    else if (isRecommended) badge = r.dataCoverageLabel === 'Limited' ? 'Best Available (Limited Data)' : 'Safest (Recommended)';
     else if (isShortest) badge = 'Shortest Route';
     else if (r.combinedScore < 45 || r.featureCounts.hotspotCount >= 2) badge = 'Higher Risk';
 
@@ -480,9 +480,30 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
       `Shortest: Route ${shortestRoute.routeNumber} (${(shortestRoute.distanceMeters / 1000).toFixed(1)} km, score ${shortestRoute.combinedScore}/100).`;
   }
 
+  const bestAlt = alternatives[safestIndex] || alternatives[0];
+  const hasLimitedData = !bestAlt || bestAlt.dataCoverageLabel === 'Limited';
+  const pilot = config.pilotArea || { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 };
+  const firstPt = bestAlt && bestAlt.geometry && bestAlt.geometry.coordinates && bestAlt.geometry.coordinates[0];
+  const lastPt = bestAlt && bestAlt.geometry && bestAlt.geometry.coordinates && bestAlt.geometry.coordinates[bestAlt.geometry.coordinates.length - 1];
+  const inZonePt = (pt) => pt && pt[1] >= pilot.minLat && pt[1] <= pilot.maxLat && pt[0] >= pilot.minLon && pt[0] <= pilot.maxLon;
+  const inServiceZone = Boolean(inZonePt(firstPt) && inZonePt(lastPt));
+
+  let safetyProtocolDisclaimer = null;
+  if (hasLimitedData) {
+    safetyProtocolDisclaimer =
+      'Safety Protocol Notice (Limited Local Data): Detailed street-level lighting and hazard data is limited along parts of this route. ' +
+      'Do NOT treat this score as guaranteed safety — prefer well-lit main roads (e.g. Gadwal Road / Station Road), travel with friends after dark, keep Live GPS & SOS ready, and submit a report after reaching safely to help other IIIT Raichur students.';
+  } else if (!inServiceZone) {
+    safetyProtocolDisclaimer =
+      'Zone Notice: This route extends outside the IIIT Raichur & Raichur Main City student focus zone. Please exercise extra caution and verify local conditions.';
+  }
+
   return {
     mode: activeMode,
     weights: { alpha, beta },
+    inServiceZone,
+    hasLimitedData,
+    safetyProtocolDisclaimer,
     recommendedIndex: safestIndex,
     preferredIndex,
     safestIndex,
