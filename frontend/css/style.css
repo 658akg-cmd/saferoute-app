@@ -572,3 +572,12 @@ button.ghost.tracking { background: var(--teal); color: #ffffff; border-color: v
   border: 1.5px solid #d97706; border-left: 4px solid #d97706;
   font-size: .8rem; font-weight: 600; line-height: 1.4;
 }
+
+/* 1-Tap Quick Raichur Destination Chips */
+.quick-dest-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.quick-dest-chip {
+  padding: 5px 9px; font-size: .75rem; font-weight: 600; border-radius: 999px;
+  background: var(--surface-alt); color: var(--ink) !important;
+  border: 1px solid var(--input-border);
+}
+.quick-dest-chip:hover { border-color: var(--teal); color: var(--teal) !important; }
