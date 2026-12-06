@@ -103,7 +103,7 @@
 
   window.SafeRouteAPI = {
     ApiError,
-    geocode: (query) => request("/api/geocode", { params: { q: query } }),
+    geocode: (query, city) => request("/api/geocode", { params: city ? { q: query, city } : { q: query } }),
     getRoute: (origin, destination, mode = "night", safetyWeight = 0.7) =>
       request("/api/route", { method: "POST", body: { origin, destination, mode, safetyWeight } }),
     getReports: (filters) => request("/api/reports", { params: filters, base: REPORTS_BASE }),

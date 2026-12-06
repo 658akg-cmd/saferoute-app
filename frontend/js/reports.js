@@ -235,6 +235,29 @@ function startReports() {
     counter.textContent = `${descriptionInput.value.length}/500`;
   }
 
+  function isReportInCity(r, city) {
+    const lat = Number(r.lat !== undefined ? r.lat : r.latitude);
+    if (!Number.isFinite(lat)) return true;
+    return city === "bengaluru" ? lat < 14.5 : lat >= 14.5;
+  }
+
+  let allLoadedReports = [];
+
+  function renderCityFilteredReports(source = "reports") {
+    const city = window.SafeRouteCity || "raichur";
+    const filtered = allLoadedReports.filter((r) => isReportInCity(r, city));
+    displayReports(filtered);
+    document.dispatchEvent(
+      new CustomEvent("saferoute:reports-updated", {
+        detail: { reports: filtered, source }
+      })
+    );
+  }
+
+  document.addEventListener("saferoute:city-changed", () => {
+    renderCityFilteredReports("city-switch");
+  });
+
   function displayReports(reports) {
     reportsList.replaceChildren();
 
@@ -322,14 +345,9 @@ function startReports() {
         .map(normalizeReport)
         .filter(report => report !== null);
 
+      allLoadedReports = normalizedReports;
       if (window.SafeRouteOffline) window.SafeRouteOffline.cacheReports(normalizedReports);
-      displayReports(normalizedReports);
-
-      document.dispatchEvent(
-        new CustomEvent("saferoute:reports-updated", {
-          detail: { reports: normalizedReports, source }
-        })
-      );
+      renderCityFilteredReports(source);
       return true;
     } catch (error) {
       const cached = window.SafeRouteOffline ? window.SafeRouteOffline.getCachedReports() : [];

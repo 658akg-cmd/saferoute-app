@@ -189,9 +189,17 @@
     if (el) el.textContent = "α=" + alpha.toFixed(2) + " · β=" + beta.toFixed(2);
   }
 
-  // --- Saved / Recent Offline Routes UI ---
+  function detectRouteCity(saved) {
+    if (saved && saved.city) return saved.city;
+    const lat = Number(saved && saved.origin && saved.origin.lat);
+    if (Number.isFinite(lat)) return lat >= 14.5 ? "raichur" : "bengaluru";
+    return "raichur";
+  }
+
+  // --- Saved / Recent Offline Routes UI (Strictly isolated per city) ---
   function renderSavedRoutes() {
-    const list = Offline ? Offline.getRecentRoutes() : [];
+    const allList = Offline ? Offline.getRecentRoutes() : [];
+    const list = allList.filter((s) => detectRouteCity(s) === activeCity);
     const panel = $("recent-routes-panel");
     const containers = [$("recent-routes-list"), $("profile-saved-list")].filter(Boolean);
 
@@ -275,7 +283,7 @@
     if (!query) return setStatus("Type a place name first.", true);
     setStatus("Searching for places...");
     try {
-      const data = await SafeRouteAPI.geocode(query);
+      const data = await SafeRouteAPI.geocode(query, activeCity);
       data.results.forEach((place) => {
         const li = document.createElement("li");
         const btn = document.createElement("button");
@@ -577,7 +585,7 @@
       const meta = document.createElement("div");
       meta.className = "dir-meta";
       const distTxt = step.distanceMeters > 0 ? formatDistance(step.distanceMeters) : "";
-      const timeTxt = step.durationSeconds > 0 ? formatMinutes(step.durationSeconds) : "";
+      const timeTxt = step.durationSeconds > 0 ? formatMins(step.durationSeconds) : "";
       meta.textContent = [distTxt, timeTxt].filter(Boolean).join(" · ") || "Destination";
 
       body.append(instr, meta);
@@ -1076,17 +1084,6 @@
 
   $("reset-btn").addEventListener("click", reset);
 
-  // Startup: render saved routes, restore last active route automatically (offline-safe!), then load live weather & news
-  syncModeButtons();
-  syncWeightReadout();
-  updateNetworkUI();
-  renderSavedRoutes();
-
-  const lastActive = Offline ? Offline.getActiveSession() : null;
-  if (lastActive) {
-    restoreSession(lastActive, false);
-  }
-
   // --- Slide-Out Side Drawer & Multi-City Pilot Switcher (Raichur Beta <-> Bengaluru Pilot) ---
   const CITY_PRESETS = {
     raichur: {
@@ -1132,6 +1129,7 @@
     const savedCity = localStorage.getItem("saferoute_city");
     if (savedCity && CITY_PRESETS[savedCity]) activeCity = savedCity;
   } catch (_) {}
+  window.SafeRouteCity = activeCity;
 
   function openDrawer() {
     if ($("app-drawer")) $("app-drawer").hidden = false;
@@ -1178,11 +1176,34 @@
     });
   }
 
-  function applyCityMode(cityId, persist) {
+  function clearCurrentRouteOnly() {
+    state.origin = null;
+    state.destination = null;
+    state.alternatives = [];
+    state.selectedIndex = 0;
+    state.safetyProtocolDisclaimer = "";
+    if ($("origin-input")) $("origin-input").value = "";
+    if ($("destination-input")) $("destination-input").value = "";
+    if ($("origin-options")) $("origin-options").hidden = true;
+    if ($("destination-options")) $("destination-options").hidden = true;
+    if ($("route-comparison")) $("route-comparison").hidden = true;
+    if ($("route-info")) $("route-info").hidden = true;
+    if ($("directions-panel")) $("directions-panel").hidden = true;
+    if ($("live-nav-banner")) $("live-nav-banner").hidden = true;
+    if ($("safety-protocol-disclaimer")) $("safety-protocol-disclaimer").hidden = true;
+    if ($("safety-info")) $("safety-info").hidden = true;
+    if ($("infra-safety-info")) $("infra-safety-info").hidden = true;
+    updateFindBtn();
+    if (SafeRouteMap && typeof SafeRouteMap.clearRoute === "function") SafeRouteMap.clearRoute();
+  }
+
+  function applyCityMode(cityId, isUserSwitch) {
     const preset = CITY_PRESETS[cityId] || CITY_PRESETS.raichur;
     activeCity = preset.id;
-    if (persist) {
+    window.SafeRouteCity = activeCity;
+    if (isUserSwitch) {
       try { localStorage.setItem("saferoute_city", activeCity); } catch (_) {}
+      clearCurrentRouteOnly();
     }
 
     if ($("active-city-pill")) $("active-city-pill").textContent = preset.pill;
@@ -1196,14 +1217,19 @@
     });
 
     renderQuickDestChips(preset);
+    renderSavedRoutes();
 
     if (SafeRouteMap && typeof SafeRouteMap.focusCity === "function") {
       SafeRouteMap.focusCity(activeCity);
     }
 
-    // Refresh live weather, local road news, and pilot boundary for the chosen city!
+    // Notify reports.js to filter community reports strictly to this city
+    document.dispatchEvent(new CustomEvent("saferoute:city-changed", { detail: { city: activeCity } }));
+
+    // Load exact live Weather & News for the active city only
     loadWeather(preset.coords.lat, preset.coords.lon);
     loadNews(preset.newsArea);
+
     if (state.boundaryVisible) {
       state.pilotBoundary = null;
       SafeRouteAPI.getPilotBoundary(activeCity).then((geo) => {
@@ -1229,5 +1255,18 @@
     });
   }
 
+  // Startup: sync UI & active city first, then safely restore last route ONLY if it belongs to activeCity
+  syncModeButtons();
+  syncWeightReadout();
+  updateNetworkUI();
   applyCityMode(activeCity, false);
+
+  try {
+    const lastActive = Offline ? Offline.getActiveSession() : null;
+    if (lastActive && detectRouteCity(lastActive) === activeCity) {
+      restoreSession(lastActive, false);
+    }
+  } catch (err) {
+    console.warn("Could not restore previous session:", err);
+  }
 })();

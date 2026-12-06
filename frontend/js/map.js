@@ -35,13 +35,18 @@
     { name: "Navodaya Hospital", lat: 16.1835, lon: 77.3720, color: "#16a34a" },
   ];
   const hubLayer = L.layerGroup().addTo(map);
-  RAICHUR_HUBS.forEach((h) => {
-    L.circleMarker([h.lat, h.lon], {
-      radius: 6, color: "#ffffff", weight: 2, fillColor: h.color, fillOpacity: 0.9,
-    })
-      .bindTooltip(h.name, { direction: "top" })
-      .addTo(hubLayer);
-  });
+  function renderCityHubs(city) {
+    hubLayer.clearLayers();
+    if (city === "bengaluru") return;
+    RAICHUR_HUBS.forEach((h) => {
+      L.circleMarker([h.lat, h.lon], {
+        radius: 6, color: "#ffffff", weight: 2, fillColor: h.color, fillOpacity: 0.9,
+      })
+        .bindTooltip(h.name, { direction: "top" })
+        .addTo(hubLayer);
+    });
+  }
+  renderCityHubs("raichur");
 
   const altRoutesLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
@@ -222,6 +227,7 @@
   }
 
   function focusCity(city) {
+    renderCityHubs(city);
     if (city === "bengaluru") {
       map.setView([12.9716, 77.6405], 14);
     } else {
