@@ -18,6 +18,76 @@
   let watchId = null;
   let lastFix = null;
 
+  // --- Private Local GPS Breadcrumb Trail (stays in browser; max 12h, 300 pts) ---
+  const BREADCRUMB_KEY = "saferoute_gps_breadcrumbs_v1";
+  const MAX_BREADCRUMB_MS = 12 * 60 * 60 * 1000;
+  const PRESENCE_WINDOWS_H = {
+    waterlogging: { lambda: 0.25, maxH: 4 },
+    unsafe_traffic: { lambda: 0.25, maxH: 4 },
+    road_blockage: { lambda: 0.25, maxH: 4 },
+    harassment: { lambda: 0.12, maxH: 8 },
+    theft: { lambda: 0.12, maxH: 8 },
+    isolated_area: { lambda: 0.12, maxH: 8 },
+    poor_lighting: { lambda: 0.12, maxH: 8 },
+    pothole: { lambda: 0.058, maxH: 12 },
+    road_damage: { lambda: 0.058, maxH: 12 },
+    construction: { lambda: 0.058, maxH: 12 },
+    other: { lambda: 0.058, maxH: 12 },
+  };
+
+  function distM(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const rad = (d) => (d * Math.PI) / 180;
+    const dLat = rad(lat2 - lat1);
+    const dLon = rad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function loadBreadcrumbs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BREADCRUMB_KEY) || "[]");
+      const cutoff = Date.now() - MAX_BREADCRUMB_MS;
+      return Array.isArray(raw) ? raw.filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.ts >= cutoff) : [];
+    } catch (_) { return []; }
+  }
+
+  function recordBreadcrumb(lat, lon) {
+    const list = loadBreadcrumbs();
+    const now = Date.now();
+    const prev = list[list.length - 1];
+    if (prev && distM(prev.lat, prev.lon, lat, lon) < 25 && now - prev.ts < 30000) return;
+    list.push({ lat: Number(lat.toFixed(6)), lon: Number(lon.toFixed(6)), ts: now });
+    const trimmed = list.slice(-300);
+    try { localStorage.setItem(BREADCRUMB_KEY, JSON.stringify(trimmed)); } catch (_) {}
+  }
+
+  function checkRecentPresence(targetLat, targetLon, category) {
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return null;
+    const cfg = PRESENCE_WINDOWS_H[category] || PRESENCE_WINDOWS_H.other;
+    const list = loadBreadcrumbs();
+    const now = Date.now();
+    let best = null;
+    list.forEach((p) => {
+      const d = distM(p.lat, p.lon, targetLat, targetLon);
+      const elapsedMin = (now - p.ts) / 60000;
+      const elapsedH = elapsedMin / 60;
+      if (d <= 180 && elapsedH <= cfg.maxH) {
+        const score = Math.exp(-(d * d) / (2 * 100 * 100)) * Math.exp(-cfg.lambda * elapsedH);
+        if (!best || score > best.presenceScore) {
+          best = {
+            minDistanceMeters: Math.round(d),
+            elapsedMinutes: Math.round(elapsedMin),
+            presenceScore: Math.round(score * 100) / 100,
+            maxHours: cfg.maxH,
+          };
+        }
+      }
+    });
+    return best;
+  }
+
+
   function say(text, isError) {
     statusEl.textContent = text || "";
     statusEl.className = "note" + (isError ? " error" : "");
@@ -60,6 +130,7 @@
     }
 
     lastFix = { lat, lon, accuracy };
+    recordBreadcrumb(lat, lon);
 
     if (window.SafeRouteMap && typeof window.SafeRouteMap.showUserLocation === "function") {
       window.SafeRouteMap.showUserLocation(lat, lon, accuracy);
@@ -149,6 +220,7 @@
   window.SafeRouteLocation = {
     isTracking: () => watchId !== null,
     getLastFix: () => lastFix,
+    checkRecentPresence,
     stopTracking,
   };
 

@@ -46,6 +46,9 @@ function normalizeReport(raw) {
     verifiedAccount: Boolean(raw.verifiedAccount),
     photoData: raw.photoData || null,
     hasPhoto: Boolean(raw.hasPhoto || raw.photoData),
+    verificationTier: raw.verificationTier || (raw.hasPhoto ? 'Photo Verified' : 'Community Report'),
+    presenceScore: Number(raw.presenceScore || 0),
+    elapsedMinutes: Number.isFinite(raw.elapsedMinutes) ? raw.elapsedMinutes : null,
     flags: Number(raw.flags || 0)
   };
 }
@@ -87,7 +90,7 @@ function compressImageFile(file) {
   });
 }
 
-function buildPayload(formValues, photoData) {
+function buildPayload(formValues, photoData, presenceProof) {
   return {
     category: formValues.category,
     severity: Number(formValues.severity),
@@ -95,7 +98,8 @@ function buildPayload(formValues, photoData) {
     latitude: Number(formValues.lat),
     longitude: Number(formValues.lng),
     isAnonymous: Boolean(formValues.isAnonymous),
-    photoData: photoData || null
+    photoData: photoData || null,
+    presenceProof: presenceProof || null
   };
 }
 
@@ -251,12 +255,11 @@ function startReports() {
       heading.textContent = category ? category.label : "Other";
       topRow.appendChild(heading);
 
-      if (report.hasPhoto) {
-        const photoBadge = document.createElement("span");
-        photoBadge.className = "rc-badge rec";
-        photoBadge.textContent = "Photo Verified";
-        topRow.appendChild(photoBadge);
-      }
+      const tierBadge = document.createElement("span");
+      const isStrong = report.verificationTier === "GPS + Photo Verified" || report.verificationTier === "Recently Passed Nearby";
+      tierBadge.className = isStrong ? "rc-badge rec" : "rc-badge";
+      tierBadge.textContent = report.verificationTier || "Community Report";
+      topRow.appendChild(tierBadge);
 
       const meta = document.createElement("p");
       meta.className = "note";
@@ -389,7 +392,10 @@ function startReports() {
     message.textContent = "";
 
     try {
-      const payload = buildPayload(values, compressedPhotoData);
+      const presenceProof = (window.SafeRouteLocation && typeof window.SafeRouteLocation.checkRecentPresence === "function")
+        ? window.SafeRouteLocation.checkRecentPresence(Number(values.lat), Number(values.lng), values.category)
+        : null;
+      const payload = buildPayload(values, compressedPhotoData, presenceProof);
       await window.SafeRouteAPI.submitReport(payload);
 
       form.reset();
