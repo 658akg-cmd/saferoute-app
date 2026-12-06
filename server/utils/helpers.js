@@ -137,8 +137,8 @@ function toGeoJsonLine(latLonPoints) {
 }
 
 function isInPilotArea(lat, lon) {
-  const a = config.pilotArea;
-  return lat >= a.minLat && lat <= a.maxLat && lon >= a.minLon && lon <= a.maxLon;
+  const boxes = [config.pilotArea, config.secondaryPilotArea].filter(Boolean);
+  return boxes.some((b) => lat >= b.minLat && lat <= b.maxLat && lon >= b.minLon && lon <= b.maxLon);
 }
 
 module.exports = {
