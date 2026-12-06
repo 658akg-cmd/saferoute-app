@@ -35,14 +35,22 @@
   <!-- Top Header (Clean Desktop Bar / Compact Dark Navy Mobile Header) -->
   <header class="top">
     <div class="brand">
+      <button type="button" id="drawer-open-btn" class="menu-icon-btn" aria-label="Open menu" title="Menu, City Switch &amp; Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 22s7-4.5 7-11V5l-7-3-7 3v6c0 6.5 7 11 7 11z"/>
           <path d="M9 12l2 2 4-4"/>
         </svg>
       </span>
-      <div>
-        <h1>SafeRoute</h1>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1>SafeRoute</h1>
+          <button type="button" id="active-city-pill" class="city-pill" title="Switch city / pilot region">Raichur · Beta</button>
+        </div>
         <p>Navigate Smart. Travel Safe.</p>
       </div>
     </div>
@@ -50,24 +58,60 @@
     <div class="header-actions">
       <div class="header-row">
         <button type="button" id="sos-open-btn" class="sos-header-btn" title="Emergency SOS Help">SOS</button>
-        <button type="button" id="auth-open-btn" class="ghost theme-btn">Sign In</button>
-        <span id="net-pill" class="net-pill online" title="Network status">Online</span>
         <div class="mode-toggle" role="group" aria-label="Safety scoring mode">
           <button type="button" class="mode-btn active" data-mode="night" aria-pressed="true">Night</button>
           <button type="button" class="mode-btn" data-mode="day" aria-pressed="false">Day</button>
         </div>
       </div>
-      <div class="header-row">
-        <button type="button" id="boundary-toggle" class="ghost theme-btn desktop-only-btn" aria-pressed="false" title="Show IIIT Raichur & Raichur Main City focus boundary">
-          Pilot area
-        </button>
-        <button type="button" id="theme-toggle" class="ghost theme-btn" aria-pressed="false" aria-label="Toggle dark mode">
-          Dark mode
-        </button>
-        <button type="button" id="install-app-btn" class="ghost theme-btn" hidden>Install App</button>
-      </div>
     </div>
   </header>
+
+  <!-- Slide-Out Side Drawer (Clean App Menu for City Switcher, Account, Settings & Install) -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="app-drawer" class="app-drawer" aria-label="SafeRoute menu" hidden>
+    <div class="drawer-head">
+      <div>
+        <strong>SafeRoute Menu</strong>
+        <div class="note">Controls &amp; Region Switcher</div>
+      </div>
+      <button type="button" id="drawer-close-btn" class="ghost loc-mini-btn" aria-label="Close menu">✕</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">Active Region (Expansion Mode)</div>
+      <button type="button" class="city-switch-card active" data-city-switch="raichur">
+        <div class="csc-top">
+          <strong>IIIT Raichur &amp; Raichur City</strong>
+          <span class="rc-badge fast">Expansion Beta</span>
+        </div>
+        <small class="note">Phase 1 rollout · Live GPS, Weather, News, SOS &amp; Limited-Data Safety Protocols</small>
+      </button>
+      <button type="button" class="city-switch-card" data-city-switch="bengaluru">
+        <div class="csc-top">
+          <strong>Bengaluru (Indiranagar–Domlur)</strong>
+          <span class="rc-badge rec">Full Pilot</span>
+        </div>
+        <small class="note">803 pre-mapped streetlights, hospitals, police stations &amp; hazard segments</small>
+      </button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">Account &amp; Safety</div>
+      <button type="button" id="auth-open-btn" class="drawer-item-btn">Sign In / Encrypted Account</button>
+      <button type="button" id="drawer-sos-btn" class="drawer-item-btn danger-ghost">Open Emergency SOS Panel</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-label">Map &amp; App Settings</div>
+      <div class="drawer-status-row">
+        <span>Connection</span>
+        <span id="net-pill" class="net-pill online" title="Network status">Online</span>
+      </div>
+      <button type="button" id="boundary-toggle" class="drawer-item-btn" aria-pressed="false">Show Pilot Area Boundary</button>
+      <button type="button" id="theme-toggle" class="drawer-item-btn" aria-pressed="false">Switch Light / Dark Mode</button>
+      <button type="button" id="install-app-btn" class="drawer-item-btn install-highlight" hidden>Install SafeRoute App</button>
+    </div>
+  </aside>
 
   <!-- Dual Adaptive Layout:
        Desktop (>860px): Classic 2-column (450px scrollable sidebar left + full map right)
@@ -76,6 +120,10 @@
     <aside class="side">
       <!-- MOBILE/DESKTOP HOME BLOCK: Search + Saved Recent Routes + Selected Route Summary -->
       <div class="m-group" data-m-tab="home">
+        <div id="city-phase-banner" class="city-phase-banner">
+          <span id="city-phase-text"><strong>IIIT Raichur · Expansion Beta:</strong> Safety protocols active while local street data grows.</span>
+          <button type="button" id="quick-switch-city-btn" class="city-phase-link">Switch to Bengaluru</button>
+        </div>
         <form id="search-form" class="search-box" novalidate>
           <div class="field">
             <label for="origin-input">From</label>
