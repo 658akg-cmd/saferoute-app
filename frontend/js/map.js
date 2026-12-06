@@ -23,6 +23,26 @@
   const ALT_COLORS = ["#f59e0b", "#6366f1", "#64748b", "#ec4899"];
 
   const boundaryLayer = L.layerGroup().addTo(map);
+
+  // Visible IIIT Raichur & Raichur Main City key reference pins so campus & town hubs are always clear on the map
+  const RAICHUR_HUBS = [
+    { name: "IIIT Raichur Campus (Wadavatti)", lat: 16.19635, lon: 77.44125, color: "#14b8a6" },
+    { name: "Raichur Central Bus Stand", lat: 16.2048, lon: 77.3556, color: "#0284c7" },
+    { name: "Raichur Junction Railway Station", lat: 16.19361, lon: 77.33944, color: "#0284c7" },
+    { name: "Raichur Main City (Gunj Circle)", lat: 16.2078, lon: 77.3474, color: "#0284c7" },
+    { name: "RIMS Hospital, Raichur", lat: 16.2290, lon: 77.3620, color: "#16a34a" },
+    { name: "Netaji Nagar Police Station", lat: 16.2056, lon: 77.3502, color: "#2563eb" },
+    { name: "Navodaya Hospital", lat: 16.1835, lon: 77.3720, color: "#16a34a" },
+  ];
+  const hubLayer = L.layerGroup().addTo(map);
+  RAICHUR_HUBS.forEach((h) => {
+    L.circleMarker([h.lat, h.lon], {
+      radius: 6, color: "#ffffff", weight: 2, fillColor: h.color, fillOpacity: 0.9,
+    })
+      .bindTooltip(h.name, { direction: "top" })
+      .addTo(hubLayer);
+  });
+
   const altRoutesLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map);
   const safetyOverlayLayer = L.layerGroup().addTo(map);
@@ -174,7 +194,7 @@
       userDot = L.marker([lat, lng], { icon: pulseIcon, zIndexOffset: 1000 })
         .bindTooltip(tip)
         .addTo(locationLayer);
-      map.setView([lat, lng], Math.max(map.getZoom(), 16));
+      map.setView([lat, lng], Math.max(map.getZoom(), 15));
     } else {
       userDot.setLatLng([lat, lng]).setTooltipContent(tip);
       userAccuracy.setLatLng([lat, lng]).setRadius(safeAcc);

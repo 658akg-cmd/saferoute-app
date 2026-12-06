@@ -1054,6 +1054,26 @@
     }
   });
 
+
+  // 1-Tap Quick Raichur Destinations (Bus Stand, Railway Station, Main City, RIMS, IIIT Campus)
+  document.querySelectorAll(".quick-dest-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const lat = Number(chip.dataset.lat);
+      const lon = Number(chip.dataset.lon);
+      const name = chip.dataset.qdest || chip.textContent.trim();
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      state.destination = { lat, lon, name };
+      $("destination-input").value = name;
+      $("destination-options").hidden = true;
+      updateFindBtn();
+      setStatus(
+        state.origin
+          ? "Ready. Press Find Safest & Shortest Routes."
+          : "Destination set to " + name + ". Tap 'Fetch my location' or enter From."
+      );
+    });
+  });
+
   $("reset-btn").addEventListener("click", reset);
 
   // Startup: render saved routes, restore last active route automatically (offline-safe!), then load live weather & news
