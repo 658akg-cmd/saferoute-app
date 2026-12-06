@@ -83,8 +83,9 @@
             </div>
             <ul id="origin-options" class="options" hidden></ul>
             <div class="row location-row">
-              <button type="button" class="ghost" id="use-location-btn">Use my location</button>
-              <button type="button" class="ghost" id="track-btn" aria-pressed="false">Track my location</button>
+              <button type="button" class="ghost" id="fetch-location-btn">Fetch my location</button>
+              <button type="button" class="ghost loc-mini-btn" id="recenter-btn" hidden>Recenter</button>
+              <button type="button" class="ghost loc-mini-btn danger-ghost" id="stop-tracking-btn" hidden>Stop GPS</button>
             </div>
             <p id="location-status" class="note" role="status" aria-live="polite"></p>
           </div>
@@ -113,7 +114,7 @@
           <div id="recent-routes-list" class="recent-chips"></div>
         </section>
 
-        <!-- Selected Route Card (Matches Mobile Mockup Bottom Card) -->
+        <!-- Selected Route Card (With Google Maps-Style Live Path Tracking) -->
         <section id="route-info" hidden>
           <div class="panel-header">
             <span id="route-badge-pill" class="rc-badge rec">Recommended Route</span>
@@ -123,7 +124,31 @@
           <p id="route-names" class="note"></p>
           <p class="figures"><strong id="route-distance"></strong> <span id="route-time"></span></p>
           <p id="severe-segment-alert" class="severe-alert" hidden></p>
+
+          <!-- Live Walking Navigation Banner (appears when GPS tracking is active) -->
+          <div id="live-nav-banner" class="live-nav-banner" hidden>
+            <div class="live-nav-top">
+              <span id="live-nav-state" class="live-nav-pill on-route">On Route</span>
+              <span id="live-nav-remaining" class="live-nav-rem"></span>
+            </div>
+            <div id="live-nav-instruction" class="live-nav-instruction">Follow the highlighted path</div>
+            <div id="live-nav-landmark" class="live-nav-landmark"></div>
+          </div>
+
+          <div class="row route-nav-actions">
+            <button type="button" id="start-walk-btn" class="walk-nav-btn">Start Live Path Tracking</button>
+          </div>
           <button type="button" class="mobile-cta-btn" data-m-jump="safety">View Route Comparison &amp; Safety Details →</button>
+        </section>
+
+        <!-- Turn-by-Turn Offline Directions Chart with Landmarks -->
+        <section id="directions-panel" class="directions-panel" hidden>
+          <div class="panel-header">
+            <h2>Turn-by-Turn Directions</h2>
+            <span class="score-pill">Saved Offline</span>
+          </div>
+          <p class="note">Follow these steps and nearby landmarks even if your internet disconnects.</p>
+          <ol id="directions-list" class="directions-list"></ol>
         </section>
       </div>
 
