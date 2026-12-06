@@ -1086,6 +1086,148 @@
   if (lastActive) {
     restoreSession(lastActive, false);
   }
-  loadWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon);
-  loadNews("Raichur");
+
+  // --- Slide-Out Side Drawer & Multi-City Pilot Switcher (Raichur Beta <-> Bengaluru Pilot) ---
+  const CITY_PRESETS = {
+    raichur: {
+      id: "raichur",
+      pill: "Raichur · Beta",
+      bannerHtml: "<strong>IIIT Raichur · Expansion Beta:</strong> Safety protocols active while local street data grows.",
+      switchLabel: "Switch to Bengaluru",
+      otherCity: "bengaluru",
+      coords: { lat: 16.19635, lon: 77.44125 },
+      newsArea: "Raichur",
+      fromPlaceholder: "e.g. IIIT Raichur, Wadavatti",
+      toPlaceholder: "e.g. Raichur Junction or Bus Stand",
+      chips: [
+        { label: "Bus Stand", name: "Raichur Central Bus Stand (KSRTC)", lat: 16.2048, lon: 77.3556 },
+        { label: "Railway Station", name: "Raichur Junction Railway Station (RC)", lat: 16.19361, lon: 77.33944 },
+        { label: "Main City", name: "Raichur Main City (Gunj Circle)", lat: 16.2078, lon: 77.3474 },
+        { label: "RIMS Hospital", name: "RIMS Hospital, Raichur", lat: 16.2290, lon: 77.3620 },
+        { label: "IIIT Campus", name: "IIIT Raichur Campus (Wadavatti)", lat: 16.19635, lon: 77.44125 },
+      ],
+    },
+    bengaluru: {
+      id: "bengaluru",
+      pill: "Bengaluru · Pilot",
+      bannerHtml: "<strong>Bengaluru · Full Pilot:</strong> 803 mapped streetlights, police, hospitals &amp; hazards active.",
+      switchLabel: "Switch to IIIT Raichur",
+      otherCity: "raichur",
+      coords: { lat: 12.9716, lon: 77.6405 },
+      newsArea: "Bengaluru",
+      fromPlaceholder: "e.g. Indiranagar, Bengaluru",
+      toPlaceholder: "e.g. Domlur or Koramangala",
+      chips: [
+        { label: "Indiranagar", name: "Indiranagar, Bengaluru", lat: 12.97329, lon: 77.64047 },
+        { label: "Domlur", name: "Domlur, Bengaluru", lat: 12.96099, lon: 77.63873 },
+        { label: "Koramangala", name: "Koramangala, Bengaluru", lat: 12.93524, lon: 77.62448 },
+        { label: "MG Road", name: "MG Road, Bengaluru", lat: 12.97560, lon: 77.60662 },
+        { label: "Ulsoor", name: "Ulsoor, Bengaluru", lat: 12.98172, lon: 77.62856 },
+      ],
+    },
+  };
+
+  let activeCity = "raichur";
+  try {
+    const savedCity = localStorage.getItem("saferoute_city");
+    if (savedCity && CITY_PRESETS[savedCity]) activeCity = savedCity;
+  } catch (_) {}
+
+  function openDrawer() {
+    if ($("app-drawer")) $("app-drawer").hidden = false;
+    if ($("drawer-backdrop")) $("drawer-backdrop").hidden = false;
+  }
+  function closeDrawer() {
+    if ($("app-drawer")) $("app-drawer").hidden = true;
+    if ($("drawer-backdrop")) $("drawer-backdrop").hidden = true;
+  }
+
+  if ($("drawer-open-btn")) $("drawer-open-btn").addEventListener("click", openDrawer);
+  if ($("active-city-pill")) $("active-city-pill").addEventListener("click", openDrawer);
+  if ($("drawer-close-btn")) $("drawer-close-btn").addEventListener("click", closeDrawer);
+  if ($("drawer-backdrop")) $("drawer-backdrop").addEventListener("click", closeDrawer);
+  if ($("drawer-sos-btn")) {
+    $("drawer-sos-btn").addEventListener("click", () => {
+      closeDrawer();
+      if (window.SafeRouteAuth && window.SafeRouteAuth.openSosModal) window.SafeRouteAuth.openSosModal();
+    });
+  }
+  if ($("auth-open-btn")) $("auth-open-btn").addEventListener("click", closeDrawer);
+
+  function renderQuickDestChips(preset) {
+    const row = document.querySelector(".quick-dest-row");
+    if (!row) return;
+    row.replaceChildren();
+    preset.chips.forEach((c) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "quick-dest-chip";
+      btn.textContent = c.label;
+      btn.addEventListener("click", () => {
+        state.destination = { lat: c.lat, lon: c.lon, name: c.name };
+        $("destination-input").value = c.name;
+        $("destination-options").hidden = true;
+        updateFindBtn();
+        setStatus(
+          state.origin
+            ? "Ready. Press Find Safest & Shortest Routes."
+            : "Destination set to " + c.name + ". Tap 'Fetch my location' or enter From."
+        );
+      });
+      row.appendChild(btn);
+    });
+  }
+
+  function applyCityMode(cityId, persist) {
+    const preset = CITY_PRESETS[cityId] || CITY_PRESETS.raichur;
+    activeCity = preset.id;
+    if (persist) {
+      try { localStorage.setItem("saferoute_city", activeCity); } catch (_) {}
+    }
+
+    if ($("active-city-pill")) $("active-city-pill").textContent = preset.pill;
+    if ($("city-phase-text")) $("city-phase-text").innerHTML = preset.bannerHtml;
+    if ($("quick-switch-city-btn")) $("quick-switch-city-btn").textContent = preset.switchLabel;
+    if ($("origin-input")) $("origin-input").placeholder = preset.fromPlaceholder;
+    if ($("destination-input")) $("destination-input").placeholder = preset.toPlaceholder;
+
+    document.querySelectorAll("[data-city-switch]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.citySwitch === activeCity);
+    });
+
+    renderQuickDestChips(preset);
+
+    if (SafeRouteMap && typeof SafeRouteMap.focusCity === "function") {
+      SafeRouteMap.focusCity(activeCity);
+    }
+
+    // Refresh live weather, local road news, and pilot boundary for the chosen city!
+    loadWeather(preset.coords.lat, preset.coords.lon);
+    loadNews(preset.newsArea);
+    if (state.boundaryVisible) {
+      state.pilotBoundary = null;
+      SafeRouteAPI.getPilotBoundary(activeCity).then((geo) => {
+        state.pilotBoundary = geo;
+        SafeRouteMap.setPilotBoundary(geo, true);
+      }).catch(() => {});
+    }
+  }
+
+  document.querySelectorAll("[data-city-switch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyCityMode(btn.dataset.citySwitch, true);
+      closeDrawer();
+      setStatus("Switched region to " + (CITY_PRESETS[btn.dataset.citySwitch]?.pill || btn.dataset.citySwitch) + ".");
+    });
+  });
+
+  if ($("quick-switch-city-btn")) {
+    $("quick-switch-city-btn").addEventListener("click", () => {
+      const next = (CITY_PRESETS[activeCity] || CITY_PRESETS.raichur).otherCity;
+      applyCityMode(next, true);
+      setStatus("Switched region to " + CITY_PRESETS[next].pill + ".");
+    });
+  }
+
+  applyCityMode(activeCity, false);
 })();

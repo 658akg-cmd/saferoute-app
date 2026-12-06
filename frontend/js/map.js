@@ -221,6 +221,14 @@
     lastUserPos = null;
   }
 
+  function focusCity(city) {
+    if (city === "bengaluru") {
+      map.setView([12.9716, 77.6405], 14);
+    } else {
+      map.setView([16.2010, 77.3900], 13);
+    }
+  }
+
   function refreshSize() {
     setTimeout(() => map.invalidateSize(), 60);
   }
@@ -241,6 +249,7 @@
     recenterOnUser,
     focusPoint,
     clearUserLocation,
+    focusCity,
     refreshSize,
     categoryLabel,
   };

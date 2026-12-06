@@ -114,7 +114,7 @@
       request("/api/safety-analysis", { method: "POST", body: { route: geometry, mode } }),
     getWeather: (lat, lon) => request("/api/weather", { params: { lat, lon } }),
     getNews: (area) => request("/api/news", { params: area ? { area } : undefined }),
-    getPilotBoundary: () => request("/api/pilot-boundary"),
+    getPilotBoundary: (city) => request("/api/pilot-boundary", { params: city ? { city } : undefined }),
     getMetrics: () => request("/api/metrics"),
     register: (payload) => request("/api/auth/register", { method: "POST", body: payload }),
     login: (payload) => request("/api/auth/login", { method: "POST", body: payload }),
