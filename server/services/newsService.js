@@ -18,7 +18,14 @@ const TRUSTED_PUBLISHERS = [
   'bangalore mirror', 'citizen matters', 'moneycontrol', 'the news minute',
 ];
 
+const RAICHUR_LOCALITIES = [
+  'IIIT Raichur', 'Wadavatti', 'Gadwal Road', 'Yeramarus', 'Station Road',
+  'Gunj', 'Azad Nagar', 'Sadar Bazar', 'Netaji Nagar', 'Mantralayam Road',
+  'Hyderabad Road', 'Raichur',
+];
+
 const KNOWN_LOCALITIES = [
+  ...RAICHUR_LOCALITIES,
   'Indiranagar', 'Domlur', 'Koramangala', 'Ulsoor', 'MG Road', 'HAL',
   'Whitefield', 'Marathahalli', 'Bellandur', 'HSR Layout', 'Hebbal',
   'Silk Board', 'Majestic', 'Jayanagar', 'BTM Layout', 'Yelahanka', 'Bengaluru',
@@ -149,27 +156,41 @@ async function fetchRssQuery(query) {
   return parseRssItems(xml, 5);
 }
 
+function isRaichurArea(area) {
+  const low = String(area || '').toLowerCase();
+  return RAICHUR_LOCALITIES.some((loc) => low.includes(loc.toLowerCase())) || low.includes('iiit') || low.includes('gadwal');
+}
+
 async function getRoadSafetyNews(areaInput) {
   const area = sanitizeArea(areaInput);
   const key = (area || 'bengaluru').toLowerCase();
   const hit = cache.get(key);
   if (hit) return { ...hit, cached: true };
 
-  const cityQuery = '(Bengaluru OR Bangalore) (accident OR waterlogging OR flood OR "road closure" OR pothole OR traffic) when:14d';
   let articles = [];
   let scope = 'Bengaluru';
 
-  if (area && !/^bengaluru$|^bangalore$/i.test(area)) {
-    const areaQuery = `(Bengaluru OR Bangalore) "${area}" (accident OR waterlogging OR flood OR traffic OR road) when:30d`;
-    articles = await fetchRssQuery(areaQuery);
-    if (articles.length > 0) {
-      scope = `${area}, Bengaluru`;
+  if (isRaichurArea(area)) {
+    scope = 'Raichur';
+    const raichurQuery = 'Raichur (accident OR rain OR flood OR traffic OR road OR police OR highway) when:30d';
+    articles = await fetchRssQuery(raichurQuery);
+    if (articles.length === 0) {
+      const broaderRaichur = 'Raichur Karnataka (road OR traffic OR weather OR civic OR safety) when:90d';
+      articles = await fetchRssQuery(broaderRaichur);
     }
-  }
-
-  if (articles.length === 0) {
-    articles = await fetchRssQuery(cityQuery);
-    scope = 'Bengaluru';
+  } else {
+    const cityQuery = '(Bengaluru OR Bangalore) (accident OR waterlogging OR flood OR "road closure" OR pothole OR traffic) when:14d';
+    if (area && !/^bengaluru$|^bangalore$/i.test(area)) {
+      const areaQuery = `(Bengaluru OR Bangalore) "${area}" (accident OR waterlogging OR flood OR traffic OR road) when:30d`;
+      articles = await fetchRssQuery(areaQuery);
+      if (articles.length > 0) {
+        scope = `${area}, Bengaluru`;
+      }
+    }
+    if (articles.length === 0) {
+      articles = await fetchRssQuery(cityQuery);
+      scope = 'Bengaluru';
+    }
   }
 
   const result = {
