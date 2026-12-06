@@ -50,6 +50,24 @@ function migrateIfNeeded(db) {
   `);
 }
 
+function ensureExtraColumns(db) {
+  try {
+    const cols = db.prepare("PRAGMA table_info(SafetyReports)").all().map((c) => c.name);
+    const additions = [
+      ['author_id', 'TEXT'],
+      ['author_display', 'TEXT'],
+      ['is_anonymous', 'INTEGER DEFAULT 0'],
+      ['photo_data', 'TEXT'],
+      ['flags', 'INTEGER DEFAULT 0'],
+    ];
+    additions.forEach(([name, spec]) => {
+      if (!cols.includes(name)) {
+        db.exec(`ALTER TABLE SafetyReports ADD COLUMN ${name} ${spec}`);
+      }
+    });
+  } catch (_) {}
+}
+
 function seedIfEmpty(db) {
   try {
     const existing = db.prepare('SELECT id FROM SafetyReports ORDER BY id DESC').all();
@@ -88,7 +106,10 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
       return {
         run(...params) {
           if (/^INSERT INTO SafetyReports/i.test(normalized)) {
-            const [category, severity, description, latitude, longitude] = params;
+            const [
+              category, severity, description, latitude, longitude,
+              author_id = null, author_display = null, is_anonymous = 0, photo_data = null,
+            ] = params;
             const row = {
               id: state.nextId++,
               category,
@@ -96,11 +117,24 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
               description,
               latitude,
               longitude,
+              author_id,
+              author_display,
+              is_anonymous: is_anonymous ? 1 : 0,
+              photo_data,
+              flags: 0,
               created_at: new Date().toISOString(),
             };
             state.rows.push(row);
             persist();
             return { changes: 1, lastInsertRowid: row.id };
+          }
+          if (/^UPDATE SafetyReports SET flags/i.test(normalized)) {
+            const id = Number(params[0]);
+            const target = state.rows.find((r) => r.id === id);
+            if (!target) return { changes: 0 };
+            target.flags = (target.flags || 0) + 1;
+            persist();
+            return { changes: 1 };
           }
           return { changes: 0, lastInsertRowid: 0 };
         },
@@ -149,6 +183,7 @@ function openDatabase(dbPath = DEFAULT_DB_PATH) {
     db.pragma('foreign_keys = ON');
     db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));
     migrateIfNeeded(db);
+    ensureExtraColumns(db);
     if (dbPath !== ':memory:') seedIfEmpty(db);
     return db;
   } catch (err) {
