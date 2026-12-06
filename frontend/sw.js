@@ -1,7 +1,7 @@
 /* SafeRoute Service Worker v3: Network-first for app shell (so updates appear immediately),
  * cache fallback when offline, and cache-first for visited OpenStreetMap tiles.
  */
-const SHELL_CACHE = "saferoute-shell-v3";
+const SHELL_CACHE = "saferoute-shell-v4";
 const TILE_CACHE = "saferoute-tiles-v2";
 
 const SHELL_ASSETS = [
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   "/js/map.js",
   "/js/validation.js",
   "/js/reports.js",
+  "/js/location.js",
   "/js/app.js",
 ];
 
