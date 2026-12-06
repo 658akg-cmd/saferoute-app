@@ -130,14 +130,22 @@ app.get('/api/health', (req, res) =>
 );
 
 app.get('/api/pilot-boundary', (req, res) => {
-  const b = config.pilotArea || { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 };
+  const city = String(req.query.city || 'raichur').toLowerCase();
+  const isBlr = city === 'bengaluru' || city === 'bangalore';
+  const b = isBlr
+    ? (PILOT_BBOX || { minLat: 12.95, maxLat: 12.995, minLon: 77.62, maxLon: 77.66 })
+    : (config.pilotArea || { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 });
   res.json({
     success: true,
     data: {
       type: 'Feature',
       properties: {
-        name: 'IIIT Raichur (Wadavatti) & Raichur Main City Focus Zone',
-        description: 'Enforced student safety zone covering IIIT Raichur Permanent Campus, Gadwal Road, Raichur Junction, Bus Stand, RIMS Hospital, and Raichur Main City.',
+        name: isBlr
+          ? 'Indiranagar–Domlur Full Safety Pilot Area (Bengaluru)'
+          : 'IIIT Raichur (Wadavatti) & Raichur Main City Expansion Zone (Beta)',
+        description: isBlr
+          ? 'High-detail Bengaluru pilot with 803 mapped streetlights, hospitals, police stations, clinics, and hazards.'
+          : 'Expansion Phase 1 student safety zone covering IIIT Raichur Campus, Gadwal Road, Raichur Junction, Bus Stand, RIMS Hospital, and Raichur Main City.',
       },
       geometry: {
         type: 'Polygon',
