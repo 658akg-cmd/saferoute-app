@@ -44,6 +44,7 @@
     try {
       const res = await fetch(url, {
         method,
+        credentials: "include",
         headers: body ? { "Content-Type": "application/json" } : undefined,
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
@@ -115,6 +116,14 @@
     getNews: (area) => request("/api/news", { params: area ? { area } : undefined }),
     getPilotBoundary: () => request("/api/pilot-boundary"),
     getMetrics: () => request("/api/metrics"),
+    register: (payload) => request("/api/auth/register", { method: "POST", body: payload }),
+    login: (payload) => request("/api/auth/login", { method: "POST", body: payload }),
+    logout: () => request("/api/auth/logout", { method: "POST" }),
+    getMe: () => request("/api/auth/me"),
+    saveEmergencyContacts: (contacts) => request("/api/auth/emergency-contacts", { method: "POST", body: { contacts } }),
+    flagReport: (id) => request(`/api/reports/${id}/flag`, { method: "POST", base: REPORTS_BASE }),
+    getNearbyEmergency: (lat, lon) => request("/api/emergency/nearby", { params: { lat, lon } }),
+    triggerSos: (lat, lon) => request("/api/emergency/sos", { method: "POST", body: { lat, lon } }),
     normalizeReport,
     toRoutePoints,
     toLeafletLatLngs: (geometry) => geometry.coordinates.map(([lon, lat]) => [lat, lon]),

@@ -1,4 +1,5 @@
-// Community Reports module with offline cache fallback + mockup-style tappable category tiles.
+// Community Reports module: requires verified sign-in to submit, supports optional photo verification,
+// anonymous vs named posting, inaccuracy flagging, and offline cache fallback.
 
 const REPORT_CATEGORIES = [
   { value: "pothole", label: "Pothole" },
@@ -39,17 +40,62 @@ function normalizeReport(raw) {
         ? Number(raw.severity) : 1,
     lat: latitude,
     lng: longitude,
-    createdAt: raw.createdAt ?? null
+    createdAt: raw.createdAt ?? null,
+    authorDisplay: raw.authorDisplay || "Community Contributor",
+    isAnonymous: Boolean(raw.isAnonymous),
+    verifiedAccount: Boolean(raw.verifiedAccount),
+    photoData: raw.photoData || null,
+    hasPhoto: Boolean(raw.hasPhoto || raw.photoData),
+    flags: Number(raw.flags || 0)
   };
 }
 
-function buildPayload(formValues) {
+// Client-side image compression (max 720px JPEG) so mobile uploads stay fast & lightweight
+function compressImageFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type)) {
+      return reject(new Error("Please select a valid image file (JPEG, PNG, or WebP)."));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const MAX_DIM = 720;
+        let w = img.width;
+        let h = img.height;
+        if (w > MAX_DIM || h > MAX_DIM) {
+          if (w >= h) { h = Math.round((h * MAX_DIM) / w); w = MAX_DIM; }
+          else { w = Math.round((w * MAX_DIM) / h); h = MAX_DIM; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        if (dataUrl.length > 420 * 1024) {
+          resolve(canvas.toDataURL("image/jpeg", 0.52));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function buildPayload(formValues, photoData) {
   return {
     category: formValues.category,
     severity: Number(formValues.severity),
     description: formValues.description.trim(),
     latitude: Number(formValues.lat),
-    longitude: Number(formValues.lng)
+    longitude: Number(formValues.lng),
+    isAnonymous: Boolean(formValues.isAnonymous),
+    photoData: photoData || null
   };
 }
 
@@ -62,12 +108,78 @@ function startReports() {
   const severityInput = document.getElementById("report-severity");
   const latitudeInput = document.getElementById("report-lat");
   const longitudeInput = document.getElementById("report-lng");
+  const anonCheckbox = document.getElementById("report-anonymous");
+  const authorHint = document.getElementById("report-author-hint");
+  const photoInput = document.getElementById("report-photo");
+  const photoPreviewWrap = document.getElementById("report-photo-preview-wrap");
+  const photoPreviewImg = document.getElementById("report-photo-preview");
+  const photoClearBtn = document.getElementById("report-photo-clear");
+  const authGate = document.getElementById("report-auth-gate");
+  const authGateBtn = document.getElementById("report-auth-gate-btn");
   const pickButton = document.getElementById("report-pick-btn");
   const submitButton = document.getElementById("report-submit");
   const message = document.getElementById("report-message");
   const reportsList = document.getElementById("reports-list");
   const counter = document.getElementById("description-counter");
   const catTiles = document.querySelectorAll(".cat-tile");
+
+  let compressedPhotoData = null;
+
+  function syncAuthGate() {
+    const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
+    if (authGate) authGate.hidden = Boolean(user);
+    form.hidden = !user;
+    if (user && authorHint) {
+      authorHint.textContent = anonCheckbox && anonCheckbox.checked
+        ? "Publicly shown as: Anonymous (Verified User) — your identity stays encrypted on the server."
+        : `Publicly shown as: ${user.name} (Verified Account)`;
+    }
+  }
+
+  if (authGateBtn) {
+    authGateBtn.addEventListener("click", () => {
+      if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
+    });
+  }
+
+  if (anonCheckbox) {
+    anonCheckbox.addEventListener("change", syncAuthGate);
+  }
+
+  document.addEventListener("saferoute:auth-changed", () => {
+    syncAuthGate();
+  });
+
+  if (photoInput) {
+    photoInput.addEventListener("change", async () => {
+      const file = photoInput.files && photoInput.files[0];
+      if (!file) {
+        compressedPhotoData = null;
+        if (photoPreviewWrap) photoPreviewWrap.hidden = true;
+        return;
+      }
+      try {
+        showMessage("Compressing verification photo...", "info");
+        compressedPhotoData = await compressImageFile(file);
+        if (photoPreviewImg) photoPreviewImg.src = compressedPhotoData;
+        if (photoPreviewWrap) photoPreviewWrap.hidden = false;
+        showMessage("Verification photo ready!", "success");
+      } catch (err) {
+        compressedPhotoData = null;
+        photoInput.value = "";
+        if (photoPreviewWrap) photoPreviewWrap.hidden = true;
+        showMessage(err.message, "error");
+      }
+    });
+  }
+
+  if (photoClearBtn) {
+    photoClearBtn.addEventListener("click", () => {
+      compressedPhotoData = null;
+      if (photoInput) photoInput.value = "";
+      if (photoPreviewWrap) photoPreviewWrap.hidden = true;
+    });
+  }
 
   function syncCategoryTiles() {
     catTiles.forEach(tile => {
@@ -99,7 +211,8 @@ function startReports() {
       longitude: "longitude-error"
     };
     Object.keys(errorIds).forEach(key => {
-      document.getElementById(errorIds[key]).textContent = errors[key] || "";
+      const el = document.getElementById(errorIds[key]);
+      if (el) el.textContent = errors[key] || "";
     });
   }
 
@@ -109,7 +222,8 @@ function startReports() {
       description: descriptionInput.value,
       severity: severityInput.value,
       lat: latitudeInput.value,
-      lng: longitudeInput.value
+      lng: longitudeInput.value,
+      isAnonymous: anonCheckbox ? anonCheckbox.checked : false
     };
   }
 
@@ -129,24 +243,71 @@ function startReports() {
       const card = document.createElement("article");
       card.className = "report-card";
 
+      const topRow = document.createElement("div");
+      topRow.className = "panel-header";
+
       const heading = document.createElement("h4");
       const category = REPORT_CATEGORIES.find(item => item.value === report.category);
       heading.textContent = category ? category.label : "Other";
+      topRow.appendChild(heading);
 
-      const severity = document.createElement("p");
-      severity.textContent = `Severity ${report.severity} of 5 · Unverified community report`;
+      if (report.hasPhoto) {
+        const photoBadge = document.createElement("span");
+        photoBadge.className = "rc-badge rec";
+        photoBadge.textContent = "Photo Verified";
+        topRow.appendChild(photoBadge);
+      }
+
+      const meta = document.createElement("p");
+      meta.className = "note";
+      const trustLabel = report.verifiedAccount ? "Verified Account" : "Community Report";
+      meta.textContent = `Severity ${report.severity}/5 · ${report.authorDisplay} · ${trustLabel}`;
 
       const description = document.createElement("p");
       description.textContent = report.description;
 
-      const date = document.createElement("p");
-      const parsedDate = report.createdAt ? new Date(report.createdAt) : null;
-      date.textContent =
-        parsedDate && !Number.isNaN(parsedDate.getTime())
-          ? parsedDate.toLocaleString()
-          : "Date unavailable";
+      card.append(topRow, meta, description);
 
-      card.append(heading, severity, description, date);
+      if (report.photoData) {
+        const img = document.createElement("img");
+        img.src = report.photoData;
+        img.alt = "Community hazard verification photo";
+        img.className = "report-thumb";
+        card.appendChild(img);
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "report-card-footer";
+
+      const date = document.createElement("small");
+      date.className = "note";
+      const parsedDate = report.createdAt ? new Date(report.createdAt) : null;
+      const dateStr = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString() : "Date unavailable";
+      date.textContent = report.flags > 0 ? `${dateStr} · Flagged (${report.flags})` : dateStr;
+
+      const flagBtn = document.createElement("button");
+      flagBtn.type = "button";
+      flagBtn.className = "ghost loc-mini-btn";
+      flagBtn.textContent = "Flag inaccurate";
+      flagBtn.addEventListener("click", async () => {
+        const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
+        if (!user) {
+          if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
+          return;
+        }
+        flagBtn.disabled = true;
+        try {
+          await window.SafeRouteAPI.flagReport(report.id);
+          flagBtn.textContent = "Flagged";
+          await loadReports(false, "reports");
+        } catch (err) {
+          flagBtn.disabled = false;
+          showMessage(err.message, "error");
+        }
+      });
+
+      footer.append(date, flagBtn);
+      card.appendChild(footer);
       reportsList.appendChild(card);
     });
   }
@@ -168,7 +329,6 @@ function startReports() {
       );
       return true;
     } catch (error) {
-      // Offline fallback: show cached reports on map & list so markers never vanish
       const cached = window.SafeRouteOffline ? window.SafeRouteOffline.getCachedReports() : [];
       if (cached.length > 0) {
         displayReports(cached);
@@ -208,6 +368,13 @@ function startReports() {
     event.preventDefault();
     if (submitButton.disabled) return;
 
+    const user = window.SafeRouteAuth ? window.SafeRouteAuth.getUser() : null;
+    if (!user) {
+      showMessage("Please sign in to submit a verified report.", "error");
+      if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
+      return;
+    }
+
     const values = getFormValues();
     const errors = validateReport(values);
     showErrors(errors);
@@ -222,27 +389,34 @@ function startReports() {
     message.textContent = "";
 
     try {
-      const payload = buildPayload(values);
+      const payload = buildPayload(values, compressedPhotoData);
       await window.SafeRouteAPI.submitReport(payload);
 
       form.reset();
+      compressedPhotoData = null;
+      if (photoPreviewWrap) photoPreviewWrap.hidden = true;
       syncCategoryTiles();
+      syncAuthGate();
       updateCounter();
       showErrors({});
       if (window.SafeRouteMap && typeof window.SafeRouteMap.clearPickerPin === "function") {
         window.SafeRouteMap.clearPickerPin();
       }
 
-      showMessage("Report submitted successfully!", "success");
+      showMessage("Verified report submitted successfully!", "success");
       await loadReports(false, "reports");
     } catch (error) {
       showMessage(error.message, "error");
+      if (error.status === 401 && window.SafeRouteAuth) {
+        window.SafeRouteAuth.openAuthModal();
+      }
     } finally {
       submitButton.disabled = false;
       submitButton.textContent = "Submit Report";
     }
   });
 
+  syncAuthGate();
   updateCounter();
   loadReports(true, "init");
 }

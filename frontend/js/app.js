@@ -1025,6 +1025,25 @@
   });
   document.querySelectorAll("[data-search]").forEach((b) => b.addEventListener("click", () => searchPlace(b.dataset.search)));
   $("search-form").addEventListener("submit", (e) => { e.preventDefault(); fetchAndCompareRoutes(true); });
+  document.addEventListener("saferoute:route-to-emergency", (e) => {
+    const f = e.detail;
+    if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lon)) return;
+    state.destination = { lat: f.lat, lon: f.lon, name: f.name || "Emergency Help" };
+    $("destination-input").value = state.destination.name;
+    if (!state.origin && window.SafeRouteLocation && window.SafeRouteLocation.getLastFix()) {
+      const fx = window.SafeRouteLocation.getLastFix();
+      state.origin = { lat: fx.lat, lon: fx.lon, name: "My current location", isCurrent: true };
+      $("origin-input").value = state.origin.name;
+    }
+    updateFindBtn();
+    setMobileTab("home");
+    if (state.origin && state.destination) {
+      $("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
+    } else {
+      setStatus("Destination set to " + state.destination.name + ". Tap 'Fetch my location' to route immediately.");
+    }
+  });
+
   $("reset-btn").addEventListener("click", reset);
 
   // Startup: render saved routes, restore last active route automatically (offline-safe!), then load live weather & news
