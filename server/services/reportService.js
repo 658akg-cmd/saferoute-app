@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('crypto');
 // Tasks 4 and 5: validation, insertion and retrieval of safety reports.
 // Every SQL statement uses ? placeholders (parameterized), never string concatenation.
 
@@ -20,6 +21,54 @@ const MAX_RADIUS_KM = 50;
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
 const EARTH_RADIUS_M = 6371008.8;
+
+// Spatio-Temporal Presence Verification Model:
+//   V_presence(d, dt) = exp(-d^2 / (2 * sigma^2)) * exp(-lambda_c * dt_hours)
+//   sigma = 100 m (hard spatial gate d <= 180 m)
+//   Max window T_max(c) derived from category decay rate lambda_c:
+//     - Fast-changing hazards (waterlogging, unsafe_traffic, road_blockage): lambda=0.25/h -> max 4 h
+//     - Night/personal safety (harassment, theft, isolated_area, poor_lighting): lambda=0.12/h -> max 8 h
+//     - Slow physical infrastructure (pothole, road_damage, construction, other): lambda=0.058/h -> max 12 h
+const PRESENCE_CONFIG = {
+  waterlogging: { lambdaPerHour: 0.25, maxHours: 4 },
+  unsafe_traffic: { lambdaPerHour: 0.25, maxHours: 4 },
+  road_blockage: { lambdaPerHour: 0.25, maxHours: 4 },
+  harassment: { lambdaPerHour: 0.12, maxHours: 8 },
+  theft: { lambdaPerHour: 0.12, maxHours: 8 },
+  isolated_area: { lambdaPerHour: 0.12, maxHours: 8 },
+  poor_lighting: { lambdaPerHour: 0.12, maxHours: 8 },
+  pothole: { lambdaPerHour: 0.058, maxHours: 12 },
+  road_damage: { lambdaPerHour: 0.058, maxHours: 12 },
+  construction: { lambdaPerHour: 0.058, maxHours: 12 },
+  other: { lambdaPerHour: 0.058, maxHours: 12 },
+};
+
+function evaluatePresenceProof(category, proof) {
+  if (!proof || typeof proof !== 'object') {
+    return { verified: false, presenceScore: 0, elapsedMinutes: null, maxHours: (PRESENCE_CONFIG[category] || PRESENCE_CONFIG.other).maxHours };
+  }
+  const cfg = PRESENCE_CONFIG[category] || PRESENCE_CONFIG.other;
+  const distM = Number(proof.minDistanceMeters);
+  const elapsedMin = Number(proof.elapsedMinutes);
+  if (!Number.isFinite(distM) || distM < 0 || !Number.isFinite(elapsedMin) || elapsedMin < 0) {
+    return { verified: false, presenceScore: 0, elapsedMinutes: null, maxHours: cfg.maxHours };
+  }
+  const elapsedHours = elapsedMin / 60;
+  if (distM > 180 || elapsedHours > cfg.maxHours) {
+    return { verified: false, presenceScore: 0, elapsedMinutes: Math.round(elapsedMin), maxHours: cfg.maxHours };
+  }
+  const sigma = 100;
+  const spatialFactor = Math.exp(-(distM * distM) / (2 * sigma * sigma));
+  const temporalFactor = Math.exp(-cfg.lambdaPerHour * elapsedHours);
+  const score = Math.round(spatialFactor * temporalFactor * 100) / 100;
+  return {
+    verified: score >= 0.15,
+    presenceScore: score,
+    elapsedMinutes: Math.round(elapsedMin),
+    maxHours: cfg.maxHours,
+  };
+}
+
 
 class ValidationError extends Error {
   constructor(errors) {
@@ -107,18 +156,40 @@ const rowToReport = (r) => ({
   verifiedAccount: Boolean(r.author_id),
   photoData: r.photo_data || null,
   hasPhoto: Boolean(r.photo_data),
+  verificationTier: r.verification_tier || (r.photo_data ? 'Photo Attached' : (r.author_id ? 'Single Verified Account' : 'Community Report')),
+  presenceScore: typeof r.presence_score === 'number' ? r.presence_score : 0,
+  elapsedMinutes: Number.isFinite(r.elapsed_minutes) ? r.elapsed_minutes : null,
   flags: r.flags || 0,
 });
 
 function createReport(db, body, user = null) {
   const v = validateReport(body);
+  let photoHash = null;
+  if (v.photoData) {
+    photoHash = crypto.createHash('sha256').update(v.photoData).digest('hex');
+    const existing = db.prepare('SELECT id, latitude, longitude FROM SafetyReports WHERE photo_hash = ?').get(photoHash);
+    if (existing && haversineMeters(existing.latitude, existing.longitude, v.latitude, v.longitude) > 100) {
+      throw new ValidationError('This exact photo was already uploaded for a different location. Please upload an original photo of this spot.');
+    }
+  }
+
+  const presence = evaluatePresenceProof(v.category, body.presenceProof);
+  let verificationTier = 'Single Verified Account';
+  if (presence.verified && v.photoData) {
+    verificationTier = 'GPS + Photo Verified';
+  } else if (presence.verified) {
+    verificationTier = 'Recently Passed Nearby';
+  } else if (v.photoData) {
+    verificationTier = 'Photo Attached (Delayed)';
+  }
+
   const authorId = user && user.id ? user.id : null;
   const authorDisplay = user
     ? (v.isAnonymous ? 'Anonymous (Verified User)' : user.name)
     : 'Community Contributor';
   const info = db.prepare(
-    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data, photo_hash, verification_tier, presence_score, elapsed_minutes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     v.category,
     v.severity,
@@ -128,7 +199,11 @@ function createReport(db, body, user = null) {
     authorId,
     authorDisplay,
     v.isAnonymous ? 1 : 0,
-    v.photoData
+    v.photoData,
+    photoHash,
+    verificationTier,
+    presence.presenceScore,
+    presence.elapsedMinutes
   );
   return getReportById(db, info.lastInsertRowid);
 }
@@ -210,6 +285,6 @@ function getReports(db, query = {}) {
 
 module.exports = {
   CATEGORIES, MAX_DESCRIPTION, ValidationError,
-  validateReport, createReport, flagReport, getReportById, getReports, parseFilters,
+  validateReport, createReport, flagReport, getReportById, evaluatePresenceProof, PRESENCE_CONFIG, getReports, parseFilters,
   haversineMeters, boundingBox,
 };
