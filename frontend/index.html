@@ -49,6 +49,8 @@
 
     <div class="header-actions">
       <div class="header-row">
+        <button type="button" id="sos-open-btn" class="sos-header-btn" title="Emergency SOS Help">SOS</button>
+        <button type="button" id="auth-open-btn" class="ghost theme-btn">Sign In</button>
         <span id="net-pill" class="net-pill online" title="Network status">Online</span>
         <div class="mode-toggle" role="group" aria-label="Safety scoring mode">
           <button type="button" class="mode-btn active" data-mode="night" aria-pressed="true">Night</button>
@@ -251,9 +253,15 @@
       <div class="m-group" data-m-tab="report">
         <section id="report-section">
           <h2>Report an Issue</h2>
-          <p class="note">Help make roads safer for everyone. Tap an issue type, pick a location, and submit.</p>
+          <p class="note">Reports require a signed-in SafeRoute account to prevent spam. You can still post publicly as Anonymous.</p>
 
-          <form id="report-form" novalidate>
+          <div id="report-auth-gate" class="auth-gate-box">
+            <strong>Sign in to submit a verified report</strong>
+            <p class="note">Your account data is encrypted with AES-256-GCM &amp; scrypt. You can choose to hide your name publicly.</p>
+            <button type="button" id="report-auth-gate-btn">Sign In / Create Account</button>
+          </div>
+
+          <form id="report-form" novalidate hidden>
             <!-- Mockup-style Tappable Category Tile Grid -->
             <div class="cat-tile-grid" id="cat-tile-grid" role="group" aria-label="Quick issue category selector">
               <button type="button" class="cat-tile" data-cat="pothole">Pothole</button>
@@ -329,7 +337,24 @@
               <button type="button" id="report-pick-btn">Pick location on map</button>
             </fieldset>
 
-            <button type="submit" id="report-submit">Submit Report</button>
+            <div class="field">
+              <label for="report-photo">Verification Photo (optional — manhole, broken light, pothole)</label>
+              <input type="file" id="report-photo" accept="image/*" capture="environment">
+              <div id="report-photo-preview-wrap" class="photo-preview-wrap" hidden>
+                <img id="report-photo-preview" class="report-thumb" alt="Selected verification preview">
+                <button type="button" id="report-photo-clear" class="ghost loc-mini-btn danger-ghost">Remove Photo</button>
+              </div>
+            </div>
+
+            <div class="field anon-toggle-box">
+              <label class="anon-label">
+                <input type="checkbox" id="report-anonymous">
+                <span>Post anonymously (hide my name publicly)</span>
+              </label>
+              <p id="report-author-hint" class="note"></p>
+            </div>
+
+            <button type="submit" id="report-submit">Submit Verified Report</button>
             <p id="report-message" aria-live="polite"></p>
           </form>
 
@@ -385,6 +410,93 @@
   <script src="js/leaflet_safety_overlay.js"></script>
   <script src="js/map.js"></script>
   <script src="js/validation.js"></script>
+
+  <!-- Encrypted Account Modal (Sign In / Sign Up / Emergency Relatives) -->
+  <div id="auth-modal" class="sr-modal-backdrop" hidden>
+    <div class="sr-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="panel-header">
+        <h2 id="auth-modal-title">SafeRoute Encrypted Account</h2>
+        <button type="button" class="ghost loc-mini-btn" data-close-modal="auth-modal">Close</button>
+      </div>
+      <p class="note enc-badge">Protected with scrypt password hashing, AES-256-GCM encrypted storage &amp; HttpOnly signed sessions.</p>
+
+      <div id="auth-logged-out">
+        <div class="auth-tabs">
+          <button type="button" class="ghost active" data-auth-tab="login">Sign In</button>
+          <button type="button" class="ghost" data-auth-tab="register">Create Account</button>
+        </div>
+
+        <form id="login-form" class="auth-form">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" required autocomplete="email" placeholder="you@example.com">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Your password">
+          <button type="submit">Sign In Securely</button>
+        </form>
+
+        <form id="register-form" class="auth-form" hidden>
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" required minlength="2" maxlength="60" placeholder="Your name">
+          <label for="reg-email">Email</label>
+          <input type="email" id="reg-email" required autocomplete="email" placeholder="you@example.com">
+          <label for="reg-phone">Phone (optional, encrypted)</label>
+          <input type="tel" id="reg-phone" placeholder="+91 9876543210">
+          <label for="reg-password">Password (min 8 characters)</label>
+          <input type="password" id="reg-password" required minlength="8" autocomplete="new-password" placeholder="Create strong password">
+          <button type="submit">Create Encrypted Account</button>
+        </form>
+      </div>
+
+      <div id="auth-logged-in" hidden>
+        <div class="acc-summary">
+          <strong id="acc-name"></strong>
+          <div id="acc-email" class="note"></div>
+          <div id="acc-trust" class="score-pill" style="display:inline-block;margin-top:6px;"></div>
+        </div>
+
+        <h3 style="margin:14px 0 6px;font-size:.92rem;">Encrypted Emergency Relatives (up to 3)</h3>
+        <div id="ec-list" class="ec-list"></div>
+
+        <form id="ec-form" class="auth-form" style="margin-top:10px;">
+          <input type="text" id="ec-name" required minlength="2" placeholder="Relative name (e.g. Mom)">
+          <input type="tel" id="ec-phone" required placeholder="Phone (e.g. +91 9876543210)">
+          <input type="text" id="ec-relation" placeholder="Relation (e.g. Mother, Friend)">
+          <button type="submit">Save Encrypted Relative</button>
+        </form>
+
+        <button type="button" id="logout-btn" class="ghost danger-ghost" style="width:100%;margin-top:10px;">Sign Out</button>
+      </div>
+
+      <p id="auth-msg" class="note" style="margin-top:8px;font-weight:600;"></p>
+    </div>
+  </div>
+
+  <!-- One-Tap Emergency SOS Modal -->
+  <div id="sos-modal" class="sr-modal-backdrop" hidden>
+    <div class="sr-modal sos-modal-card" role="dialog" aria-modal="true" aria-labelledby="sos-modal-title">
+      <div class="panel-header">
+        <h2 id="sos-modal-title" style="color:var(--error);">Emergency SOS Help</h2>
+        <button type="button" class="ghost loc-mini-btn" data-close-modal="sos-modal">Close</button>
+      </div>
+      <p id="sos-gps-status" class="note">Checking live GPS...</p>
+
+      <h3 style="margin:10px 0 6px;font-size:.88rem;">Instant Emergency Calls (Works Offline)</h3>
+      <div class="sos-call-grid">
+        <a href="tel:112" class="sos-call-btn urgent">Call 112<small>All Emergency</small></a>
+        <a href="tel:100" class="sos-call-btn police">Call 100<small>Police</small></a>
+        <a href="tel:108" class="sos-call-btn med">Call 108<small>Ambulance</small></a>
+        <a href="tel:1091" class="sos-call-btn women">Call 1091<small>Women Help</small></a>
+      </div>
+
+      <h3 style="margin:14px 0 6px;font-size:.88rem;">Alert Your Saved Relatives</h3>
+      <div id="sos-relatives-list" class="sos-rel-list"></div>
+
+      <h3 style="margin:14px 0 6px;font-size:.88rem;">Nearest Police &amp; Hospitals</h3>
+      <div id="sos-nearby-list" class="sos-rel-list">Loading nearby help...</div>
+    </div>
+  </div>
+
+  <script src="js/authEmergency.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/location.js"></script>
   <script src="js/app.js"></script>
