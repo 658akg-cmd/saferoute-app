@@ -564,3 +564,11 @@ button.ghost.tracking { background: var(--teal); color: #ffffff; border-color: v
 }
 .sos-mini-link.call { background: #1d4ed8; }
 .sos-mini-link.wa { background: #16a34a; }
+
+/* Honest Safety Protocol Disclaimer (Limited Data Warning) */
+.protocol-disclaimer {
+  margin-top: 9px; padding: 9px 11px; border-radius: 8px;
+  background: var(--caution-bg); color: var(--caution);
+  border: 1.5px solid #d97706; border-left: 4px solid #d97706;
+  font-size: .8rem; font-weight: 600; line-height: 1.4;
+}
