@@ -13,6 +13,8 @@ const reportRoutes = require('./routes/reportRoutes');
 const safetyRoutes = require('./routes/safetyRoutes');
 const weatherRoutes = require('./routes/weatherRoutes');
 const newsRoutes = require('./routes/newsRoutes');
+const authRoutes = require('./routes/authRoutes');
+const emergencyRoutes = require('./routes/emergencyRoutes');
 const safetyService = require('./services/safetyService');
 const { createSafetyRouter, PILOT_BBOX } = require('./safety_module/scripts/safety_module_api');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -64,6 +66,7 @@ app.use(
       return cb(null, true);
     },
     methods: ['GET', 'POST'],
+    credentials: true,
   })
 );
 
@@ -92,6 +95,7 @@ const routeLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: 
 app.use('/api', generalLimiter);
 
 app.use('/api/safety-analysis', express.json({ limit: '2mb' }));
+app.use('/api/reports', express.json({ limit: '650kb' }));
 app.post('/api/safety-analysis', (req, res, next) => {
   if (!fs.existsSync(INFRA_GEOJSON_PATH)) {
     return res.status(503).json({
@@ -172,6 +176,8 @@ app.use('/api/weather', weatherRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/reports', reportRoutes(db));
 app.use('/api/safety', safetyRoutes(db));
+app.use('/api/auth', authRoutes);
+app.use('/api/emergency', emergencyRoutes);
 
 app.use(express.static(path.join(__dirname, '..', 'frontend')));
 
