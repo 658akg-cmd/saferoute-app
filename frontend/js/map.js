@@ -1,6 +1,6 @@
 /* map.js: Leaflet interactive map with distinct alternative route colours, safety overlay, report markers, and GeoJSON pilot polygon. */
 (function () {
-  const map = L.map("map").setView([12.9716, 77.6405], 14);
+  const map = L.map("map").setView([16.2010, 77.3900], 13);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
   }).addTo(map);

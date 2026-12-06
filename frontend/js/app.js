@@ -4,7 +4,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const Offline = window.SafeRouteOffline;
-  const DEFAULT_COORDS = { lat: 12.9716, lon: 77.6405 };
+  const DEFAULT_COORDS = { lat: 16.19415, lon: 77.44011 };
   const state = {
     origin: null,
     destination: null,
@@ -509,6 +509,14 @@
       alertEl.hidden = true;
     }
 
+    const discEl = $("safety-protocol-disclaimer");
+    if (discEl) {
+      const msg = state.safetyProtocolDisclaimer || (alt && alt.dataCoverageLabel === "Limited"
+        ? "Safety Protocol Notice (Limited Local Data): Detailed street-level lighting/hazard data is limited along parts of this Raichur route. Do NOT assume guaranteed safety — stick to well-lit main roads (Gadwal Road / Station Road), travel with friends at night, and report hazards after reaching safely."
+        : "");
+      discEl.textContent = msg;
+      discEl.hidden = !msg;
+    }
     $("route-info").hidden = false;
     renderDirectionsChart(alt);
     if (window.SafeRouteLocation && window.SafeRouteLocation.getLastFix()) { const fx = window.SafeRouteLocation.getLastFix(); updateLiveNavigation(fx.lat, fx.lon); }
@@ -939,6 +947,7 @@
       state.shortestIndex = Number.isInteger(data.shortestIndex) ? data.shortestIndex : 0;
       state.preferredIndex = Number.isInteger(data.preferredIndex) ? data.preferredIndex : state.safestIndex;
       state.comparisonSummary = data.comparisonSummary || "";
+      state.safetyProtocolDisclaimer = data.safetyProtocolDisclaimer || "";
       state.showingSavedOffline = false;
       updateNetworkUI();
 
@@ -984,6 +993,7 @@
     $("route-info").hidden = true;
     if ($("directions-panel")) $("directions-panel").hidden = true;
     if ($("live-nav-banner")) $("live-nav-banner").hidden = true;
+    if ($("safety-protocol-disclaimer")) $("safety-protocol-disclaimer").hidden = true;
     $("safety-info").hidden = true;
     $("infra-safety-info").hidden = true;
     SafeRouteMap.clearRoute();
@@ -991,7 +1001,7 @@
     setStatus("");
     updateNetworkUI();
     loadWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon);
-    loadNews("Bengaluru");
+    loadNews("Raichur");
   }
 
   $("pick-safest-btn").addEventListener("click", () => selectRoute(state.safestIndex, false));
@@ -1057,5 +1067,5 @@
     restoreSession(lastActive, false);
   }
   loadWeather(DEFAULT_COORDS.lat, DEFAULT_COORDS.lon);
-  loadNews("Bengaluru");
+  loadNews("Raichur");
 })();

@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
 
   // Synced with expanded Central & East Bengaluru pilotArea in server/config.js
-  const PILOT = { minLat: 12.91, maxLat: 13.02, minLon: 77.57, maxLon: 77.69 };
+  const PILOT = { minLat: 16.16, maxLat: 16.26, minLon: 77.31, maxLon: 77.47 };
   const inPilotArea = (lat, lon) =>
     lat >= PILOT.minLat && lat <= PILOT.maxLat && lon >= PILOT.minLon && lon <= PILOT.maxLon;
 
@@ -140,7 +140,7 @@
     let msg = "Live GPS locked at " + coordsText + " (±" + Math.round(accuracy) + " m).";
     if (accuracy > 100) msg += " Move to an open area for sharper accuracy.";
     if (!inPilotArea(lat, lon)) {
-      msg += " Outside the Bengaluru pilot zone, so safety coverage may be limited.";
+      msg += " Outside the IIIT Raichur & Raichur Main City zone — safety data is limited, so please stay on main roads and use extra caution.";
     }
     say(msg, false);
 
