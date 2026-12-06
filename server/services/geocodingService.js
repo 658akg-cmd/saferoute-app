@@ -6,32 +6,132 @@ const PHOTON_URL = process.env.PHOTON_URL || 'https://photon.komoot.io/api';
 const cache = new TTLCache(config.geocode.cacheTtlMs, config.geocode.cacheMax);
 const schedule = createThrottle(config.geocode.minIntervalMs, config.geocode.maxQueue);
 
-// Built-in Bengaluru fallback directory (used only if both Nominatim and Photon are unreachable/blocked)
-const BENGALURU_PLACES = [
-  { name: 'Indiranagar', lat: 12.9732913, lon: 77.6404672, displayName: 'Indiranagar, Bengaluru, Karnataka, 560008, India', type: 'suburb' },
-  { name: 'Indiranagar Metro Station', lat: 12.9783325, lon: 77.6386612, displayName: 'Indiranagar Metro Station, CMH Road, Indiranagar, Bengaluru, 560038, India', type: 'station' },
-  { name: '100 Feet Road Indiranagar', lat: 12.971891, lon: 77.641154, displayName: '100 Feet Road, Indiranagar, Bengaluru, Karnataka, 560038, India', type: 'road' },
-  { name: 'Domlur', lat: 12.960985, lon: 77.638731, displayName: 'Domlur, Bengaluru, Karnataka, 560071, India', type: 'suburb' },
-  { name: 'Domlur Flyover', lat: 12.96065, lon: 77.64162, displayName: 'Domlur Flyover, Inner Ring Road, Domlur, Bengaluru, 560071, India', type: 'junction' },
-  { name: 'Koramangala', lat: 12.935242, lon: 77.624481, displayName: 'Koramangala, Bengaluru, Karnataka, 560034, India', type: 'suburb' },
-  { name: 'Ulsoor', lat: 12.981715, lon: 77.628562, displayName: 'Ulsoor, Bengaluru, Karnataka, 560008, India', type: 'suburb' },
-  { name: 'MG Road', lat: 12.975596, lon: 77.606621, displayName: 'Mahatma Gandhi Road (MG Road), Bengaluru, Karnataka, 560001, India', type: 'road' },
-  { name: 'Trinity Metro Station', lat: 12.973026, lon: 77.617056, displayName: 'Trinity Metro Station, MG Road, Bengaluru, Karnataka, 560008, India', type: 'station' },
-  { name: 'HAL Old Airport Road', lat: 12.959172, lon: 77.647608, displayName: 'HAL Old Airport Road, Kodihalli, Bengaluru, Karnataka, 560008, India', type: 'road' },
-  { name: 'Kodihalli', lat: 12.963612, lon: 77.648491, displayName: 'Kodihalli, Bengaluru, Karnataka, 560008, India', type: 'suburb' },
-  { name: 'Jeevan Bima Nagar', lat: 12.963876, lon: 77.654815, displayName: 'Jeevan Bima Nagar, Bengaluru, Karnataka, 560075, India', type: 'suburb' },
-  { name: 'Brigade Road', lat: 12.972442, lon: 77.607493, displayName: 'Brigade Road, Bengaluru, Karnataka, 560001, India', type: 'road' },
-  { name: 'Cubbon Park', lat: 12.976347, lon: 77.592928, displayName: 'Cubbon Park, Bengaluru, Karnataka, 560001, India', type: 'park' },
-  { name: 'Army Service Corps', lat: 12.95621, lon: 77.62489, displayName: 'Army Service Corps (ASC South), Victoria Layout, Bengaluru, 560047, India', type: 'landmark' },
-  { name: 'Whitefield', lat: 12.969819, lon: 77.749972, displayName: 'Whitefield, Bengaluru, Karnataka, 560066, India', type: 'suburb' },
-  { name: 'Marathahalli', lat: 12.959172, lon: 77.697419, displayName: 'Marathahalli, Bengaluru, Karnataka, 560037, India', type: 'suburb' },
-  { name: 'HSR Layout', lat: 12.912118, lon: 77.644554, displayName: 'HSR Layout, Bengaluru, Karnataka, 560102, India', type: 'suburb' },
-  { name: 'Jayanagar', lat: 12.930773, lon: 77.58383, displayName: 'Jayanagar, Bengaluru, Karnataka, 560041, India', type: 'suburb' },
-  { name: 'Majestic', lat: 12.976664, lon: 77.571256, displayName: 'Majestic (Kempegowda Bus Station), Bengaluru, Karnataka, 560009, India', type: 'station' },
+// Verified IIIT Raichur (Wadavatti, Gadwal Road) & Raichur Main City directory
+// Includes exact user-verified IIIT Raichur campus GPS (16.19635, 77.44125) and major Raichur hubs
+const RAICHUR_PLACES = [
+  {
+    name: 'IIIT Raichur (Permanent Campus, Wadavatti)',
+    lat: 16.19635,
+    lon: 77.44125,
+    displayName: 'IIIT Raichur Permanent Campus, Wadavatti, Gadwal Road, Raichur, Karnataka 584102, India',
+    type: 'university',
+    city: 'Raichur',
+    aliases: ['iiit', 'iiitr', 'iiit raichur', 'college', 'campus', 'wadavatti', 'wadwati', 'hostel', 'gadwal road iiit'],
+  },
+  {
+    name: 'Raichur Central Bus Stand (KSRTC)',
+    lat: 16.2048,
+    lon: 77.3556,
+    displayName: 'Raichur Central Bus Stand (KSRTC), Station Road, Raichur, Karnataka 584101, India',
+    type: 'bus_station',
+    city: 'Raichur',
+    aliases: ['bus stand', 'bus', 'ksrtc', 'central bus stand', 'raichur bus stand', 'bus stop', 'station road'],
+  },
+  {
+    name: 'Raichur Junction Railway Station (RC)',
+    lat: 16.19361,
+    lon: 77.33944,
+    displayName: 'Raichur Junction Railway Station (RC), Azad Nagar, Raichur, Karnataka 584101, India',
+    type: 'station',
+    city: 'Raichur',
+    aliases: ['railway station', 'raichur junction', 'train station', 'station', 'rc', 'railway', 'azad nagar'],
+  },
+  {
+    name: 'Raichur Main City (Gunj Circle / Market)',
+    lat: 16.2078,
+    lon: 77.3474,
+    displayName: 'Raichur Main City, Gunj Circle & Main Market, Raichur, Karnataka 584101, India',
+    type: 'city',
+    city: 'Raichur',
+    aliases: ['main city', 'raichur', 'raichur city', 'city', 'gunj', 'gunj circle', 'market', 'main market', 'town'],
+  },
+  {
+    name: 'Gadwal Road (IIIT Raichur – Raichur Corridor)',
+    lat: 16.1985,
+    lon: 77.4120,
+    displayName: 'Gadwal Road, Wadavatti to Raichur City Corridor, Raichur, Karnataka, India',
+    type: 'road',
+    city: 'Raichur',
+    aliases: ['gadwal', 'gadwal road', 'gadwal highway', 'wadavatti road'],
+  },
+  {
+    name: 'RIMS Hospital (Raichur Institute of Medical Sciences)',
+    lat: 16.2290,
+    lon: 77.3620,
+    displayName: 'Raichur Institute of Medical Sciences (RIMS), Hyderabad Road, Raichur, Karnataka 584102, India',
+    type: 'hospital',
+    city: 'Raichur',
+    aliases: ['rims', 'rims hospital', 'hospital', 'medical college', 'hyderabad road', 'government hospital'],
+  },
+  {
+    name: 'Navodaya Medical College Hospital',
+    lat: 16.1835,
+    lon: 77.3720,
+    displayName: 'Navodaya Medical College Hospital, Mantralayam Road, Raichur, Karnataka 584103, India',
+    type: 'hospital',
+    city: 'Raichur',
+    aliases: ['navodaya', 'navodaya hospital', 'mantralayam road', 'hospital'],
+  },
+  {
+    name: 'Netaji Nagar Police Station, Raichur',
+    lat: 16.2056,
+    lon: 77.3502,
+    displayName: 'Netaji Nagar Police Station, Golthana, Raichur, Karnataka 584101, India',
+    type: 'police',
+    city: 'Raichur',
+    aliases: ['police', 'police station', 'netaji nagar', 'golthana'],
+  },
+  {
+    name: 'Sadar Bazar Police Station & Area, Raichur',
+    lat: 16.2019,
+    lon: 77.3568,
+    displayName: 'Sadar Bazar Police Station, Raichur Main City, Karnataka 584101, India',
+    type: 'police',
+    city: 'Raichur',
+    aliases: ['sadar bazar', 'sadar', 'police', 'police station'],
+  },
+  {
+    name: 'GEC Raichur / Yeramarus Camp',
+    lat: 16.2455,
+    lon: 77.3665,
+    displayName: 'Government Engineering College (GEC), Yeramarus Camp, Raichur, Karnataka 584135, India',
+    type: 'college',
+    city: 'Raichur',
+    aliases: ['gec', 'gec raichur', 'yeramarus', 'yermarus', 'transit campus'],
+  },
+  {
+    name: 'Raichur Fort (Androon Quilla)',
+    lat: 16.2039,
+    lon: 77.3554,
+    displayName: 'Raichur Fort, Androon Quilla, Raichur, Karnataka 584101, India',
+    type: 'landmark',
+    city: 'Raichur',
+    aliases: ['fort', 'raichur fort', 'androon quilla'],
+  },
+  {
+    name: 'Ambedkar Circle, Raichur',
+    lat: 16.2065,
+    lon: 77.3522,
+    displayName: 'Dr. B.R. Ambedkar Circle, Station Road, Raichur, Karnataka 584101, India',
+    type: 'junction',
+    city: 'Raichur',
+    aliases: ['ambedkar circle', 'circle', 'station road', 'chowk'],
+  },
 ];
 
+// Secondary Bengaluru pilot landmarks (still supported for demo/tests)
+const BENGALURU_PLACES = [
+  { name: 'Indiranagar', lat: 12.9732913, lon: 77.6404672, displayName: 'Indiranagar, Bengaluru, Karnataka, 560008, India', type: 'suburb', city: 'Bengaluru', aliases: ['indiranagar'] },
+  { name: 'Indiranagar Metro Station', lat: 12.9783325, lon: 77.6386612, displayName: 'Indiranagar Metro Station, CMH Road, Indiranagar, Bengaluru, 560038, India', type: 'station', city: 'Bengaluru', aliases: ['indiranagar metro', 'cmh road'] },
+  { name: 'Domlur', lat: 12.960985, lon: 77.638731, displayName: 'Domlur, Bengaluru, Karnataka, 560071, India', type: 'suburb', city: 'Bengaluru', aliases: ['domlur'] },
+  { name: 'Koramangala', lat: 12.935242, lon: 77.624481, displayName: 'Koramangala, Bengaluru, Karnataka, 560034, India', type: 'suburb', city: 'Bengaluru', aliases: ['koramangala'] },
+  { name: 'MG Road', lat: 12.975596, lon: 77.606621, displayName: 'Mahatma Gandhi Road (MG Road), Bengaluru, Karnataka, 560001, India', type: 'road', city: 'Bengaluru', aliases: ['mg road'] },
+];
+
+const ALL_LOCAL_PLACES = [...RAICHUR_PLACES, ...BENGALURU_PLACES];
+
 function normalizeKey(query) {
-  return query.toLowerCase().replace(/\s+/g, ' ');
+  return String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 const ADDRESS_FIELDS = ['road', 'neighbourhood', 'suburb', 'city', 'state_district', 'state', 'postcode', 'country'];
@@ -69,7 +169,7 @@ function mapPhotonFeature(f) {
   const [lon, lat] = f.geometry.coordinates.map(Number);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   const p = f.properties || {};
-  const parts = [p.name, p.street, p.district || p.locality, p.city || 'Bengaluru', p.state, p.country].filter(Boolean);
+  const parts = [p.name, p.street, p.district || p.locality, p.city || 'Raichur', p.state, p.country].filter(Boolean);
   const displayName = parts.join(', ') || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   return {
     name: p.name || parts[0] || 'Location',
@@ -84,10 +184,16 @@ function mapPhotonFeature(f) {
 }
 
 async function geocodeWithPhoton(query) {
+  // Bias Photon search directly toward IIIT Raichur & Raichur Main City
+  const qLower = normalizeKey(query);
+  const biasedQuery = /(raichur|bengaluru|bangalore|hyderabad|karnataka|india)/.test(qLower)
+    ? query
+    : `${query}, Raichur`;
+
   const params = new URLSearchParams({
-    q: query,
-    lat: '12.9716',
-    lon: '77.6405',
+    q: biasedQuery,
+    lat: '16.2010',
+    lon: '77.3900',
     limit: '5',
     lang: 'en',
   });
@@ -103,19 +209,35 @@ async function geocodeWithPhoton(query) {
   return features.map(mapPhotonFeature).filter(Boolean);
 }
 
-function geocodeLocalFallback(query) {
+function geocodeLocalDirectory(query) {
   const q = normalizeKey(query);
+  if (!q) return [];
   const tokens = q.split(' ').filter((t) => t.length >= 2);
-  const matches = BENGALURU_PLACES.filter((p) => {
-    const hay = (p.name + ' ' + p.displayName).toLowerCase();
-    return hay.includes(q) || (tokens.length > 0 && tokens.every((t) => hay.includes(t)));
+  const scored = [];
+
+  ALL_LOCAL_PLACES.forEach((p) => {
+    const aliases = Array.isArray(p.aliases) ? p.aliases : [];
+    const hay = (p.name + ' ' + p.displayName + ' ' + aliases.join(' ')).toLowerCase();
+    let score = 0;
+    if (aliases.some((a) => a === q)) score += 100;
+    else if (p.name.toLowerCase().includes(q)) score += 80;
+    else if (aliases.some((a) => a.includes(q) || q.includes(a))) score += 65;
+    else if (hay.includes(q)) score += 50;
+    else if (tokens.length > 0 && tokens.every((t) => hay.includes(t))) score += 40;
+
+    if (score > 0) {
+      if (p.city === 'Raichur') score += 10; // Prioritize Raichur hubs
+      scored.push({ place: p, score });
+    }
   });
-  return matches.slice(0, 5).map((p) => ({
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 5).map(({ place: p }) => ({
     name: p.name,
     lat: p.lat,
     lon: p.lon,
     displayName: p.displayName,
-    address: { city: 'Bengaluru', state: 'Karnataka', country: 'India' },
+    address: { city: p.city || 'Raichur', state: 'Karnataka', country: 'India' },
     type: p.type,
     category: 'place',
     withinPilotArea: isInPilotArea(p.lat, p.lon),
@@ -129,9 +251,19 @@ async function geocode(query) {
   if (hit) return { results: hit, cached: true };
 
   const isTestMock = config.nominatimUrl.includes('.test');
+
+  // On live deployments, check verified IIIT Raichur & Raichur Main City directory FIRST
+  // so common queries ("Bus stand", "Railway station", "IIIT Raichur", "Main city", "Gadwal", "RIMS")
+  // ALWAYS return instant, exact Raichur results even when Nominatim blocks cloud IPs!
+  const localMatches = !isTestMock ? geocodeLocalDirectory(query) : [];
+
   const a = config.pilotArea;
+  const searchQuery = (!isTestMock && !/(raichur|bengaluru|bangalore|hyderabad|karnataka|india)/.test(key))
+    ? `${query}, Raichur`
+    : query;
+
   const params = new URLSearchParams({
-    q: query,
+    q: searchQuery,
     format: 'jsonv2',
     limit: '5',
     addressdetails: '1',
@@ -140,6 +272,12 @@ async function geocode(query) {
     bounded: '0',
   });
   const url = `${config.nominatimUrl}/search?${params.toString()}`;
+
+  // If we already have strong verified Raichur matches, return them immediately (zero latency, zero 629 error!)
+  if (!isTestMock && localMatches.length > 0) {
+    cache.set(key, localMatches);
+    return { results: localMatches, cached: false };
+  }
 
   try {
     const outcome = await schedule(async () => {
@@ -176,11 +314,10 @@ async function geocode(query) {
     return { results, cached: false };
   } catch (err) {
     // In unit tests (http://nominatim.test), preserve exact Nominatim error behavior.
-    // On live cloud hosts like Render (where Nominatim returns HTTP 629 / 403 / 429), fail over seamlessly!
-    if (isTestMock || (err && err.code === 'NO_RESULTS')) {
+    if (isTestMock) {
       throw err;
     }
-    console.warn('[geocoding] Nominatim failed, trying Photon fallback:', err.message);
+    console.warn('[geocoding] Nominatim failed/empty, trying Photon Raichur fallback:', err.message);
     try {
       const photonResults = await geocodeWithPhoton(query);
       if (photonResults.length > 0) {
@@ -191,13 +328,12 @@ async function geocode(query) {
       console.warn('[geocoding] Photon fallback failed:', pErr.message);
     }
 
-    const localResults = geocodeLocalFallback(query);
-    if (localResults.length > 0) {
-      cache.set(key, localResults);
-      return { results: localResults, cached: false };
+    if (localMatches.length > 0) {
+      cache.set(key, localMatches);
+      return { results: localMatches, cached: false };
     }
-    throw new AppError(404, 'NO_RESULTS', `No matching location found for "${query}".`);
+    throw new AppError(404, 'NO_RESULTS', `No matching location found for "${query}". Try "Bus Stand", "Railway Station", "Main City", "RIMS Hospital", or "Gadwal Road".`);
   }
 }
 
-module.exports = { geocode };
+module.exports = { geocode, RAICHUR_PLACES };
