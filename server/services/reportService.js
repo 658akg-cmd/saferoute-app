@@ -78,22 +78,69 @@ function validateReport(body) {
       errors.push(`description must be 1 to ${MAX_DESCRIPTION} characters`);
     }
   }
+  let photoData = null;
+  if (body.photoData !== undefined && body.photoData !== null && body.photoData !== '') {
+    if (typeof body.photoData !== 'string' || !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(body.photoData)) {
+      errors.push('photoData must be a valid JPEG, PNG, or WebP image');
+    } else if (body.photoData.length > 450 * 1024) {
+      errors.push('Verification image is too large (max ~320 KB after compression)');
+    } else {
+      photoData = body.photoData;
+    }
+  }
+  const isAnonymous = Boolean(body.isAnonymous);
+
   if (errors.length) throw new ValidationError(errors);
-  return { category, severity, latitude, longitude, description };
+  return { category, severity, latitude, longitude, description, photoData, isAnonymous };
 }
 
 const rowToReport = (r) => ({
-  id: r.id, category: r.category, severity: r.severity, description: r.description,
-  latitude: r.latitude, longitude: r.longitude, createdAt: r.created_at,
+  id: r.id,
+  category: r.category,
+  severity: r.severity,
+  description: r.description,
+  latitude: r.latitude,
+  longitude: r.longitude,
+  createdAt: r.created_at,
+  authorDisplay: r.author_display || (String(r.description || '').startsWith('DEMO:') ? 'Demo Seed' : 'Community Contributor'),
+  isAnonymous: Boolean(r.is_anonymous),
+  verifiedAccount: Boolean(r.author_id),
+  photoData: r.photo_data || null,
+  hasPhoto: Boolean(r.photo_data),
+  flags: r.flags || 0,
 });
 
-function createReport(db, body) {
+function createReport(db, body, user = null) {
   const v = validateReport(body);
+  const authorId = user && user.id ? user.id : null;
+  const authorDisplay = user
+    ? (v.isAnonymous ? 'Anonymous (Verified User)' : user.name)
+    : 'Community Contributor';
   const info = db.prepare(
-    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(v.category, v.severity, v.description, v.latitude, v.longitude);
+    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    v.category,
+    v.severity,
+    v.description,
+    v.latitude,
+    v.longitude,
+    authorId,
+    authorDisplay,
+    v.isAnonymous ? 1 : 0,
+    v.photoData
+  );
   return getReportById(db, info.lastInsertRowid);
+}
+
+function flagReport(db, reportId) {
+  const id = Number(reportId);
+  if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Invalid report ID');
+  const rawRow = db.prepare('SELECT * FROM SafetyReports WHERE id = ?').get(id);
+  if (!rawRow) return null;
+  db.prepare('UPDATE SafetyReports SET flags = COALESCE(flags, 0) + 1 WHERE id = ?').run(id);
+  const updated = getReportById(db, id);
+  return { report: updated, authorId: rawRow.author_id || null };
 }
 
 function getReportById(db, id) {
@@ -163,6 +210,6 @@ function getReports(db, query = {}) {
 
 module.exports = {
   CATEGORIES, MAX_DESCRIPTION, ValidationError,
-  validateReport, createReport, getReportById, getReports, parseFilters,
+  validateReport, createReport, flagReport, getReportById, getReports, parseFilters,
   haversineMeters, boundingBox,
 };
