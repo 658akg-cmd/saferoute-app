@@ -9,9 +9,15 @@
     dark: "https://tiles.openfreemap.org/styles/dark",
   };
 
-  // Free Google Maps-style Satellite Hybrid (Esri World Imagery + Road Network & Place Labels, no API key)
+  // Free Google Maps-style Satellite Hybrid WITH real 3D OpenFreeMap Buildings (zero API key)
   const SATELLITE_HYBRID_STYLE = {
     version: 8,
+    light: {
+      anchor: "viewport",
+      color: "#fff8eb",
+      intensity: 0.48,
+      position: [1.5, 195, 42],
+    },
     sources: {
       "esri-imagery": {
         type: "raster",
@@ -20,7 +26,7 @@
         ],
         tileSize: 256,
         maxzoom: 19,
-        attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+        attribution: "Tiles &copy; Esri &mdash; 3D Buildings &copy; OpenFreeMap / OSM",
       },
       "esri-roads": {
         type: "raster",
@@ -38,16 +44,20 @@
         tileSize: 256,
         maxzoom: 19,
       },
+      "openfreemap": {
+        type: "vector",
+        url: "https://tiles.openfreemap.org/planet",
+      },
     },
     layers: [
       { id: "esri-imagery-layer", type: "raster", source: "esri-imagery" },
-      { id: "esri-roads-layer", type: "raster", source: "esri-roads", paint: { "raster-opacity": 0.92 } },
-      { id: "esri-labels-layer", type: "raster", source: "esri-labels", paint: { "raster-opacity": 0.95 } },
+      { id: "esri-roads-layer", type: "raster", source: "esri-roads", paint: { "raster-opacity": 0.9 } },
+      { id: "esri-labels-layer", type: "raster", source: "esri-labels", paint: { "raster-opacity": 0.96 } },
     ],
   };
 
-  const DEFAULT_PITCH_3D = 52;
-  const DEFAULT_BEARING_3D = -15;
+  const DEFAULT_PITCH_3D = 58;
+  const DEFAULT_BEARING_3D = -18;
 
   const CATEGORY = {
     pothole: { label: "Pothole", color: "#b45309" },
@@ -156,7 +166,7 @@
     zoom: 13.4,
     pitch: DEFAULT_PITCH_3D,
     bearing: DEFAULT_BEARING_3D,
-    maxPitch: 75,
+    maxPitch: 80,
     antialias: true,
     attributionControl: true,
   });
@@ -340,20 +350,24 @@
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
           "line-color": colorExpr("#14b8a6"),
-          "line-width": 18,
-          "line-blur": 10,
-          "line-opacity": 0.38,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 12, 14, 16, 22, 18.5, 32],
+          "line-blur": 11,
+          "line-opacity": 0.42,
         },
       },
       undefined,
-      { "line-color": "#14b8a6", "line-width": 16, "line-blur": 8, "line-opacity": 0.35 }
+      { "line-color": "#14b8a6", "line-width": 18, "line-blur": 10, "line-opacity": 0.4 }
     );
     safeAddLayer({
       id: "sr-route-casing",
       type: "line",
       source: "sr-active-route",
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": "#081426", "line-width": 10, "line-opacity": 0.92 },
+      paint: {
+        "line-color": "#081426",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 8.5, 16, 12.5, 18.5, 18],
+        "line-opacity": 0.92,
+      },
     });
     safeAddLayer(
       {
@@ -363,12 +377,12 @@
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
           "line-color": colorExpr("#14b8a6"),
-          "line-width": 6,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 12, 5.2, 16, 8, 18.5, 12],
           "line-opacity": 1,
         },
       },
       undefined,
-      { "line-color": "#14b8a6", "line-width": 6, "line-opacity": 1 }
+      { "line-color": "#14b8a6", "line-width": 7, "line-opacity": 1 }
     );
     safeAddLayer({
       id: "sr-route-flow",
@@ -377,8 +391,8 @@
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": "#ffffff",
-        "line-width": 2.2,
-        "line-opacity": 0.78,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 2, 16, 2.8, 18.5, 4],
+        "line-opacity": 0.85,
         "line-dasharray": [1.8, 3.2],
       },
     });
@@ -438,24 +452,60 @@
     return true;
   }
 
-  // --- 2. 3D Extruded Buildings (isolated & strictly-typed so it can NEVER break routes) ---
+  // --- 2. Real 3D Extruded Buildings on Vector (Light/Dark) AND Satellite Hybrid ---
   function ensure3DBuildings() {
-    if (mapLayerType === "satellite" || !canMutateStyle()) return;
+    if (!canMutateStyle()) return;
     try {
       const style = map.getStyle();
       if (!style || !style.sources) return;
 
-      const existingExtrusion = (style.layers || []).find((l) => l.type === "fill-extrusion");
-      if (existingExtrusion) {
-        map.setLayoutProperty(existingExtrusion.id, "visibility", is3D ? "visible" : "none");
+      const isSat = mapLayerType === "satellite";
+      const isDark = activeTheme === "dark";
+
+      // Hide any faint built-in extrusion so our crisp volumetric sr-3d-buildings layer stays consistent
+      (style.layers || []).forEach((l) => {
+        if (l.type === "fill-extrusion" && l.id !== "sr-3d-buildings") {
+          try { map.setLayoutProperty(l.id, "visibility", "none"); } catch (_) {}
+        }
+      });
+
+      if (map.getLayer("sr-3d-buildings")) {
+        map.setLayoutProperty("sr-3d-buildings", "visibility", is3D ? "visible" : "none");
         return;
       }
 
       const vectorSourceKey = Object.keys(style.sources).find((k) => style.sources[k].type === "vector");
       if (!vectorSourceKey) return;
 
-      const labelLayerId = findFirstSymbolLayerId();
-      const isDark = activeTheme === "dark";
+      // On Satellite place 3D buildings right under esri-labels-layer (above imagery & roads); on Vector under text labels
+      const beforeId = isSat
+        ? (map.getLayer("esri-labels-layer") ? "esri-labels-layer" : undefined)
+        : findFirstSymbolLayerId();
+
+      // Give buildings missing OSM height a realistic 12m (3-story) default so Raichur & Bengaluru never look flat!
+      const hVal = ["max", ["to-number", ["get", "render_height"], 12], 8];
+      const bVal = ["to-number", ["get", "render_min_height"], 0];
+
+      const colorStops = isSat
+        ? [
+            "interpolate", ["linear"], hVal,
+            8, "#d9cfc2",
+            22, "#c2ccd6",
+            55, "#92aec9",
+          ]
+        : isDark
+          ? [
+              "interpolate", ["linear"], hVal,
+              8, "#1b304f",
+              22, "#244673",
+              55, "#32649c",
+            ]
+          : [
+              "interpolate", ["linear"], hVal,
+              8, "#dfe7f0",
+              22, "#c3d3e4",
+              55, "#9ab6d4",
+            ];
 
       safeAddLayer(
         {
@@ -463,35 +513,35 @@
           source: vectorSourceKey,
           "source-layer": "building",
           type: "fill-extrusion",
-          minzoom: 14,
+          minzoom: 13,
+          filter: ["!=", ["get", "hide_3d"], true],
           layout: { visibility: is3D ? "visible" : "none" },
           paint: {
-            "fill-extrusion-color": isDark
-              ? [
-                  "interpolate", ["linear"], ["to-number", ["get", "render_height"], 10],
-                  0, "#162640",
-                  25, "#1e3a5f",
-                  60, "#25507a",
-                ]
-              : [
-                  "interpolate", ["linear"], ["to-number", ["get", "render_height"], 10],
-                  0, "#dce4ec",
-                  25, "#c5d3e0",
-                  60, "#aec2d6",
-                ],
-            "fill-extrusion-height": ["to-number", ["get", "render_height"], 9],
-            "fill-extrusion-base": ["to-number", ["get", "render_min_height"], 0],
-            "fill-extrusion-opacity": isDark ? 0.8 : 0.76,
+            "fill-extrusion-color": colorStops,
+            "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.2, hVal],
+            "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.2, bVal],
+            "fill-extrusion-opacity": isSat ? 0.8 : 0.86,
+            "fill-extrusion-vertical-gradient": true,
           },
         },
-        labelLayerId,
+        beforeId,
         {
-          "fill-extrusion-color": isDark ? "#1e3a5f" : "#c5d3e0",
-          "fill-extrusion-height": 10,
+          "fill-extrusion-color": isSat ? "#cfc7bc" : isDark ? "#244673" : "#c5d3e0",
+          "fill-extrusion-height": 12,
           "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.75,
+          "fill-extrusion-opacity": 0.8,
         }
       );
+
+      // Apply warm directional lighting for crisp 3D facade shading on all styles
+      try {
+        map.setLight({
+          anchor: "viewport",
+          color: isDark && !isSat ? "#dbeafe" : "#fff8eb",
+          intensity: isSat ? 0.5 : 0.45,
+          position: [1.5, 195, 42],
+        });
+      } catch (_) {}
     } catch (err) {
       console.warn("SafeRouteMap 3D buildings skipped:", err);
     }
@@ -705,6 +755,7 @@
 
       upsertSource("sr-alt-routes", { type: "FeatureCollection", features: altFeatures });
       upsertSource("sr-active-route", { type: "FeatureCollection", features: activeFeatures });
+      syncSimUI();
       return;
     }
 
@@ -720,11 +771,13 @@
           },
         ],
       });
+      syncSimUI();
       return;
     }
 
     upsertSource("sr-alt-routes", emptyFC());
     upsertSource("sr-active-route", emptyFC());
+    syncSimUI();
   }
 
   function applySafetyOverlay() {
@@ -813,6 +866,7 @@
   }
 
   function clearRoute() {
+    stopWalkSimulation(true);
     layerState.singleRoute = null;
     layerState.alternatives = null;
     layerState.safetyOverlay = null;
@@ -952,6 +1006,7 @@
   }
 
   function focusCity(city) {
+    stopWalkSimulation(true);
     renderCityHubs(city);
     if (city === "bengaluru") {
       map.flyTo({
@@ -971,6 +1026,267 @@
       });
     }
   }
+
+
+  // --- 3D Walk-Through Route Simulation (Follows Path Between 3D Buildings) ---
+  const sim = {
+    active: false,
+    paused: false,
+    follow: true,
+    speed: 1, // 1x (~18 m/s brisk preview), 2x, 4x
+    coords: [],
+    cumDist: [],
+    totalDist: 0,
+    dist: 0,
+    bearing: 0,
+    lastTs: 0,
+    rafId: null,
+    marker: null,
+  };
+
+  function haversineMeters(a, b) {
+    const R = 6371000;
+    const dLat = ((b[1] - a[1]) * Math.PI) / 180;
+    const dLon = ((b[0] - a[0]) * Math.PI) / 180;
+    const lat1 = (a[1] * Math.PI) / 180;
+    const lat2 = (b[1] * Math.PI) / 180;
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  function bearingDeg(a, b) {
+    const lon1 = (a[0] * Math.PI) / 180;
+    const lat1 = (a[1] * Math.PI) / 180;
+    const lon2 = (b[0] * Math.PI) / 180;
+    const lat2 = (b[1] * Math.PI) / 180;
+    const y = Math.sin(lon2 - lon1) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+
+  function lerpAngle(curr, target, alpha) {
+    let diff = ((target - curr + 540) % 360) - 180;
+    return (curr + diff * alpha + 360) % 360;
+  }
+
+  function getActiveRouteCoords() {
+    if (layerState.alternatives) {
+      const { alternatives, selectedIndex } = layerState.alternatives;
+      const sel = (alternatives || [])[selectedIndex];
+      if (sel && sel.geometry) return toLngLatCoords(sel.geometry);
+    }
+    if (layerState.singleRoute && Array.isArray(layerState.singleRoute.coords)) {
+      return layerState.singleRoute.coords;
+    }
+    return [];
+  }
+
+  function sampleRouteAt(distMeters) {
+    const c = sim.coords;
+    const cd = sim.cumDist;
+    if (!c.length) return null;
+    if (distMeters <= 0) {
+      return { coord: c[0], bearing: c.length > 1 ? bearingDeg(c[0], c[1]) : 0 };
+    }
+    if (distMeters >= sim.totalDist) {
+      const n = c.length;
+      return { coord: c[n - 1], bearing: n > 1 ? bearingDeg(c[n - 2], c[n - 1]) : 0 };
+    }
+    let lo = 0;
+    let hi = cd.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (cd[mid] <= distMeters) lo = mid;
+      else hi = mid;
+    }
+    const segLen = Math.max(0.001, cd[hi] - cd[lo]);
+    const t = (distMeters - cd[lo]) / segLen;
+    const lon = c[lo][0] + (c[hi][0] - c[lo][0]) * t;
+    const lat = c[lo][1] + (c[hi][1] - c[lo][1]) * t;
+    // Look ~25m ahead for natural corner turning
+    const lookDist = Math.min(sim.totalDist, distMeters + 25);
+    let li = hi;
+    while (li < cd.length - 1 && cd[li] < lookDist) li++;
+    const brg = bearingDeg([lon, lat], c[li]);
+    return { coord: [lon, lat], bearing: brg };
+  }
+
+  function syncSimUI() {
+    const hasRoute = getActiveRouteCoords().length >= 2;
+    const btnSim = document.getElementById("map-btn-sim");
+    if (btnSim) {
+      btnSim.hidden = !hasRoute;
+      btnSim.classList.toggle("active", sim.active);
+      btnSim.textContent = sim.active ? "⏹ Stop 3D" : "▶ 3D Walk";
+    }
+    const bar = document.getElementById("sim-bar");
+    if (bar) bar.hidden = !sim.active;
+    const pctEl = document.getElementById("sim-progress");
+    if (pctEl && sim.totalDist > 0) {
+      const pct = Math.min(100, Math.round((sim.dist / sim.totalDist) * 100));
+      pctEl.textContent = pct + "%";
+    }
+    const pauseBtn = document.getElementById("sim-pause");
+    if (pauseBtn) pauseBtn.textContent = sim.paused ? "▶" : "⏸";
+    const speedBtn = document.getElementById("sim-speed");
+    if (speedBtn) speedBtn.textContent = sim.speed + "x";
+    const followBtn = document.getElementById("sim-follow");
+    if (followBtn) followBtn.hidden = sim.follow;
+  }
+
+  function makeWalkerEl() {
+    const el = document.createElement("div");
+    el.className = "sr-sim-walker";
+    el.innerHTML = '<div class="sr-sim-pulse"></div><div class="sr-sim-puck">▲</div>';
+    return el;
+  }
+
+  function stepWalkSimulation(ts) {
+    if (!sim.active) return;
+    if (!sim.lastTs) sim.lastTs = ts;
+    const dt = Math.min(0.1, (ts - sim.lastTs) / 1000);
+    sim.lastTs = ts;
+
+    if (!sim.paused) {
+      // Base speed scales slightly for longer routes so preview completes smoothly in ~25-45s
+      const baseMps = Math.max(16, Math.min(45, sim.totalDist / 38));
+      sim.dist += baseMps * sim.speed * dt;
+      if (sim.dist >= sim.totalDist) {
+        sim.dist = sim.totalDist;
+        sim.paused = true;
+      }
+    }
+
+    const pt = sampleRouteAt(sim.dist);
+    if (pt) {
+      sim.bearing = lerpAngle(sim.bearing, pt.bearing, Math.min(1, dt * 4.5));
+      if (sim.marker) {
+        sim.marker.setLngLat(pt.coord);
+        const puck = sim.marker.getElement().querySelector(".sr-sim-puck");
+        if (puck) {
+          const relRot = sim.follow ? 0 : (sim.bearing - map.getBearing());
+          puck.style.transform = "rotate(" + Math.round(relRot) + "deg)";
+        }
+      }
+      if (sim.follow && !sim.paused) {
+        map.jumpTo({
+          center: pt.coord,
+          bearing: sim.bearing,
+          pitch: 70,
+          zoom: Math.max(17.4, map.getZoom()),
+        });
+      }
+    }
+
+    syncSimUI();
+    sim.rafId = requestAnimationFrame(stepWalkSimulation);
+  }
+
+  function startWalkSimulation() {
+    const coords = getActiveRouteCoords();
+    if (coords.length < 2) return;
+
+    stopWalkSimulation(true);
+
+    // Ensure 3D buildings are ON when starting 3D Walk
+    if (!is3D) {
+      is3D = true;
+      syncHudUI();
+      ensure3DBuildings();
+    }
+
+    const cumDist = [0];
+    for (let i = 1; i < coords.length; i++) {
+      cumDist.push(cumDist[i - 1] + haversineMeters(coords[i - 1], coords[i]));
+    }
+    const total = cumDist[cumDist.length - 1];
+    if (total < 1) return;
+
+    sim.coords = coords;
+    sim.cumDist = cumDist;
+    sim.totalDist = total;
+    sim.dist = 0;
+    sim.bearing = bearingDeg(coords[0], coords[Math.min(2, coords.length - 1)]);
+    sim.active = true;
+    sim.paused = false;
+    sim.follow = true;
+    sim.lastTs = 0;
+
+    sim.marker = new window.maplibregl.Marker({ element: makeWalkerEl(), anchor: "center" })
+      .setLngLat(coords[0])
+      .addTo(map);
+
+    syncSimUI();
+
+    // Smooth cinematic swoop down to street-level 3D, then start walking loop
+    map.flyTo({
+      center: coords[0],
+      zoom: 17.6,
+      pitch: 70,
+      bearing: sim.bearing,
+      duration: 950,
+    });
+
+    setTimeout(() => {
+      if (!sim.active) return;
+      sim.lastTs = 0;
+      sim.rafId = requestAnimationFrame(stepWalkSimulation);
+    }, 980);
+  }
+
+  function stopWalkSimulation(silent) {
+    if (sim.rafId) {
+      cancelAnimationFrame(sim.rafId);
+      sim.rafId = null;
+    }
+    if (sim.marker) {
+      sim.marker.remove();
+      sim.marker = null;
+    }
+    const wasActive = sim.active;
+    sim.active = false;
+    sim.paused = false;
+    sim.follow = true;
+    syncSimUI();
+    if (wasActive && !silent) {
+      map.easeTo({ pitch: is3D ? DEFAULT_PITCH_3D : 0, zoom: Math.min(map.getZoom(), 15.8), duration: 600 });
+    }
+  }
+
+  function toggleWalkPause() {
+    if (!sim.active) return;
+    if (sim.dist >= sim.totalDist) {
+      sim.dist = 0;
+      sim.paused = false;
+    } else {
+      sim.paused = !sim.paused;
+    }
+    sim.lastTs = 0;
+    syncSimUI();
+  }
+
+  function cycleWalkSpeed() {
+    sim.speed = sim.speed === 1 ? 2 : sim.speed === 2 ? 4 : 1;
+    syncSimUI();
+  }
+
+  function refollowWalk() {
+    if (!sim.active) return;
+    sim.follow = true;
+    const pt = sampleRouteAt(sim.dist);
+    if (pt) {
+      map.easeTo({ center: pt.coord, bearing: sim.bearing, pitch: 70, zoom: 17.6, duration: 450 });
+    }
+    syncSimUI();
+  }
+
+  // If user manually pans/rotates during simulation, let them inspect freely without fighting the camera
+  map.on("dragstart", () => {
+    if (sim.active && sim.follow) {
+      sim.follow = false;
+      syncSimUI();
+    }
+  });
 
   // --- 3D / 2D & Map / Satellite Controls ---
   function syncHudUI() {
@@ -1057,7 +1373,13 @@
   bindBtn("map-btn-north", () => resetNorth());
   bindBtn("map-btn-zoom-in", () => zoomIn());
   bindBtn("map-btn-zoom-out", () => zoomOut());
+  bindBtn("map-btn-sim", () => (sim.active ? stopWalkSimulation() : startWalkSimulation()));
+  bindBtn("sim-pause", toggleWalkPause);
+  bindBtn("sim-speed", cycleWalkSpeed);
+  bindBtn("sim-follow", refollowWalk);
+  bindBtn("sim-stop", () => stopWalkSimulation());
   syncHudUI();
+  syncSimUI();
 
   window.SafeRouteMap = {
     drawRoute,
@@ -1083,6 +1405,9 @@
     resetNorth,
     zoomIn,
     zoomOut,
+    startWalkSimulation,
+    stopWalkSimulation,
+    toggleWalkPause,
     categoryLabel,
   };
 })();
