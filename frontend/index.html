@@ -12,12 +12,9 @@
   <link rel="apple-touch-icon" href="/icon.svg">
   <script>
     (function () {
-      try {
-        var saved = localStorage.getItem("saferoute_theme");
-        var isMobile = window.matchMedia && window.matchMedia("(max-width: 860px)").matches;
-        var theme = saved || (isMobile ? "dark" : "light");
-        document.documentElement.setAttribute("data-theme", theme);
-      } catch (_) {}
+      var saved = null;
+      try { saved = localStorage.getItem("saferoute_theme"); } catch (_) {}
+      document.documentElement.setAttribute("data-theme", saved || "dark");
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -431,19 +428,83 @@
       </div>
     </aside>
 
-    <div class="map-stage">
+    <div class="map-stage" data-vis-mode="cinematic">
       <div id="map" role="application" aria-label="Interactive 3D route map"></div>
-      <div class="map-hud" role="toolbar" aria-label="3D map controls">
-        <div class="map-hud-seg" role="group" aria-label="Map view dimension">
-          <button type="button" id="map-btn-3d" class="hud-btn active" aria-pressed="true" title="3D Building &amp; Tilted View">3D</button>
-          <button type="button" id="map-btn-2d" class="hud-btn" aria-pressed="false" title="Flat Top-Down 2D View">2D</button>
+
+      <!-- Top-Left: Cinematic | Clean Mode Toggle -->
+      <div class="map-top-left">
+        <div class="map-glass-seg" role="group" aria-label="Map visual style">
+          <button type="button" class="hud-btn active" data-vis-mode="cinematic" aria-pressed="true" title="Glowing 3D Cinematic Style">Cinematic</button>
+          <button type="button" class="hud-btn" data-vis-mode="clean" aria-pressed="false" title="Minimal Clean Style">Clean</button>
         </div>
+      </div>
+
+      <!-- Top-Center: Active Route Floating Summary Pill -->
+      <div id="map-route-pill" class="map-route-pill" hidden></div>
+
+      <!-- Right: Compact Compass & Zoom Stack -->
+      <div class="map-hud" role="toolbar" aria-label="Map navigation controls">
         <div class="map-hud-stack">
-          <button type="button" id="map-btn-rotate" class="hud-icon-btn" title="Rotate 3D view 45°" aria-label="Rotate 3D view">⟳</button>
           <button type="button" id="map-btn-north" class="hud-icon-btn" title="Reset compass North" aria-label="Reset North">N</button>
           <button type="button" id="map-btn-zoom-in" class="hud-icon-btn" title="Zoom in" aria-label="Zoom in">+</button>
           <button type="button" id="map-btn-zoom-out" class="hud-icon-btn" title="Zoom out" aria-label="Zoom out">−</button>
         </div>
+      </div>
+
+      <!-- Right Floating 3D Building / Place Inspector Card -->
+      <aside id="map-inspector" class="map-inspector" aria-label="Selected building or location" hidden>
+        <div class="insp-head">
+          <span id="insp-kicker" class="insp-kicker">BUILDING</span>
+          <button type="button" id="insp-close-btn" class="insp-close" aria-label="Close inspector">✕</button>
+        </div>
+        <h3 id="insp-title" class="insp-title">Selected Location</h3>
+        <div class="insp-rows">
+          <div class="insp-row"><span>Type</span><strong id="insp-type">Building</strong></div>
+          <div class="insp-row"><span>Height</span><strong id="insp-height">12.0 m</strong></div>
+          <div class="insp-row"><span>Latitude</span><strong id="insp-lat">--</strong></div>
+          <div class="insp-row"><span>Longitude</span><strong id="insp-lon">--</strong></div>
+        </div>
+        <div class="insp-actions">
+          <button type="button" id="insp-route-from" class="insp-btn">↗ Route from here</button>
+          <button type="button" id="insp-route-to" class="insp-btn primary">◎ Route to here</button>
+        </div>
+        <p class="insp-foot">Tap any 3D building or street to plan a safe route instantly.</p>
+      </aside>
+
+      <!-- Bottom-Left: Collapsible Frosted-Glass Map Legend -->
+      <div class="map-legend-wrap">
+        <div id="map-legend-card" class="map-legend-card" hidden>
+          <div class="leg-head">
+            <strong>Legend</strong>
+            <button type="button" id="map-legend-close" class="insp-close" aria-label="Close legend">✕</button>
+          </div>
+          <div class="leg-grid">
+            <div class="leg-item"><i class="leg-line cyan"></i><span>Safest Path</span></div>
+            <div class="leg-item"><i class="leg-line amber"></i><span>Alternative</span></div>
+            <div class="leg-item"><i class="leg-line red"></i><span>Risk / Blocked</span></div>
+            <div class="leg-item"><i class="leg-dot start"></i><span>Start (A)</span></div>
+            <div class="leg-item"><i class="leg-dot dest"></i><span>Destination (B)</span></div>
+            <div class="leg-item"><i class="leg-dot police"></i><span>Police / Help</span></div>
+            <div class="leg-item"><i class="leg-dot hazard"></i><span>Hazard Pin</span></div>
+            <div class="leg-item"><i class="leg-dot pink"></i><span>Selected 3D</span></div>
+          </div>
+          <div class="leg-height-box">
+            <div class="leg-h-top"><span>Building height</span><small>3D Extruded</small></div>
+            <div class="height-scale-bar"></div>
+            <div class="leg-h-ticks"><span>4 m</span><span>25 m</span><span>60 m+</span></div>
+          </div>
+        </div>
+        <button type="button" id="map-legend-toggle" class="map-legend-btn" aria-expanded="false" title="Show map legend">
+          <span>☰ Legend</span>
+        </button>
+      </div>
+
+      <!-- Bottom-Center: Floating 3D Camera Preset Dock -->
+      <div class="map-cam-dock" role="toolbar" aria-label="3D camera presets">
+        <button type="button" class="cam-btn" data-cam-preset="topdown" aria-pressed="false" title="Flat Top-down 2D View">Top-down</button>
+        <button type="button" class="cam-btn active" data-cam-preset="isometric" aria-pressed="true" title="Balanced 3D Isometric View">Isometric</button>
+        <button type="button" class="cam-btn" data-cam-preset="street" aria-pressed="false" title="Low Street-level 3D View">Street-level</button>
+        <button type="button" id="cam-btn-orbit" class="cam-btn" aria-pressed="false" title="Smooth 360° Cinematic Orbit">⟳ Orbit</button>
       </div>
     </div>
   </main>

@@ -1,7 +1,7 @@
 /* SafeRoute Service Worker v4: Network-first for app shell (so updates appear immediately),
  * cache fallback when offline, and cache-first for visited 3D OpenFreeMap & OSM tiles.
  */
-const SHELL_CACHE = "saferoute-shell-v13";
+const SHELL_CACHE = "saferoute-shell-v14";
 const TILE_CACHE = "saferoute-tiles-v3";
 
 const SHELL_ASSETS = [
