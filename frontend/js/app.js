@@ -1085,6 +1085,38 @@
     });
   });
 
+  // 1-Tap "Route from here" / "Route to here" from the 3D Building & Place Inspector
+  document.addEventListener("saferoute:map-set-point", (e) => {
+    const pt = e.detail;
+    if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
+    const label = pt.name || ("Point (" + pt.lat.toFixed(4) + ", " + pt.lon.toFixed(4) + ")");
+    if (pt.role === "origin") {
+      state.origin = { lat: pt.lat, lon: pt.lon, name: label };
+      $("origin-input").value = label;
+      $("origin-options").hidden = true;
+    } else {
+      state.destination = { lat: pt.lat, lon: pt.lon, name: label };
+      $("destination-input").value = label;
+      $("destination-options").hidden = true;
+      if (!state.origin && window.SafeRouteLocation && window.SafeRouteLocation.getLastFix()) {
+        const fx = window.SafeRouteLocation.getLastFix();
+        state.origin = { lat: fx.lat, lon: fx.lon, name: "My current location", isCurrent: true };
+        $("origin-input").value = state.origin.name;
+      }
+    }
+    updateFindBtn();
+    setMobileTab("home");
+    if (state.origin && state.destination) {
+      $("search-form").dispatchEvent(new Event("submit", { cancelable: true }));
+    } else {
+      setStatus(
+        pt.role === "origin"
+          ? "Start set to " + label + ". Now tap any destination or building on the map."
+          : "Destination set to " + label + ". Tap 'Fetch my location' or enter From."
+      );
+    }
+  });
+
   $("reset-btn").addEventListener("click", reset);
 
   // --- Slide-Out Side Drawer & Multi-City Pilot Switcher (Raichur Beta <-> Bengaluru Pilot) ---
