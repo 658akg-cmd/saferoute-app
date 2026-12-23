@@ -946,3 +946,100 @@ details.mobile-fold:not([open]) > .fold-summary::after { transform: rotate(-90de
   .side { padding: 11px 12px; }
   .side section { padding: 12px; margin-bottom: 10px; }
 }
+
+/* === 3D Walk Simulation Button, Floating Pill & Glowing Walker Puck === */
+.hud-sim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 184, 166, 0.55);
+  background: rgba(15, 23, 42, 0.88);
+  color: #5eead4;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.hud-sim-btn:hover { background: rgba(15, 23, 42, 0.96); transform: translateY(-1px); }
+.hud-sim-btn.active {
+  background: #dc2626;
+  border-color: rgba(254, 202, 202, 0.6);
+  color: #ffffff;
+}
+.sim-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(11, 22, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #f1f5f9;
+  font-size: 12.5px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
+}
+.sim-bar[hidden], .hud-sim-btn[hidden] { display: none !important; }
+.sim-label { white-space: nowrap; font-weight: 600; color: #cbd5e1; margin-right: 2px; }
+.sim-label strong { color: #5eead4; margin-left: 3px; }
+.sim-ctrl-btn {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sim-ctrl-btn:hover { background: rgba(51, 65, 85, 0.95); }
+.sim-stop-btn { background: rgba(220, 38, 38, 0.85); border-color: rgba(252, 165, 165, 0.4); }
+.sr-sim-walker {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.sr-sim-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(20, 184, 166, 0.42);
+  animation: srSimPulse 1.5s ease-out infinite;
+}
+.sr-sim-puck {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0d9488;
+  border: 2.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 12px rgba(2, 6, 23, 0.55);
+}
+@keyframes srSimPulse {
+  0% { transform: scale(0.75); opacity: 0.9; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+@media (max-width: 860px) {
+  .sim-bar { bottom: 12px; padding: 6px 10px; gap: 6px; font-size: 12px; }
+}
