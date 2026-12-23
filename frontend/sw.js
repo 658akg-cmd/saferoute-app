@@ -1,8 +1,8 @@
-/* SafeRoute Service Worker v4: Network-first for app shell (so updates appear immediately),
- * cache fallback when offline, and cache-first for visited 3D OpenFreeMap & OSM tiles.
+/* SafeRoute Service Worker v5: Network-first for app shell (so updates appear immediately),
+ * cache fallback when offline, and cache-first for visited 3D OpenFreeMap & Satellite tiles.
  */
-const SHELL_CACHE = "saferoute-shell-v14";
-const TILE_CACHE = "saferoute-tiles-v3";
+const SHELL_CACHE = "saferoute-shell-v15";
+const TILE_CACHE = "saferoute-tiles-v4";
 
 const SHELL_ASSETS = [
   "/",
@@ -40,8 +40,12 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Cache-first for OpenFreeMap 3D vector tiles/styles and OpenStreetMap tiles
-  if (url.hostname.includes("tiles.openfreemap.org") || url.hostname.includes("tile.openstreetmap.org")) {
+  // Cache-first for OpenFreeMap 3D vector tiles, Esri Satellite/Road tiles, and OSM tiles
+  if (
+    url.hostname.includes("tiles.openfreemap.org") ||
+    url.hostname.includes("server.arcgisonline.com") ||
+    url.hostname.includes("tile.openstreetmap.org")
+  ) {
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(req);
