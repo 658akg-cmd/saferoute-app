@@ -443,12 +443,29 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     const hasHardConstraint = Boolean(r.safety && r.safety.verification && r.safety.verification.hasHardConstraint);
     const extraMinutesVsShortest = Math.max(0, Math.round((r.durationSeconds - shortestSec) / 60));
 
-    let badge = 'Alternative';
-    if (hasHardConstraint) badge = 'Road Blockage Alert';
-    else if (isRecommended && isShortest) badge = r.dataCoverageLabel === 'Limited' ? 'Best Available (Limited Data)' : 'Safest & Shortest';
-    else if (isRecommended) badge = r.dataCoverageLabel === 'Limited' ? 'Best Available (Limited Data)' : 'Safest (Recommended)';
-    else if (isShortest) badge = 'Shortest Route';
-    else if (r.combinedScore < 45 || r.featureCounts.hotspotCount >= 2) badge = 'Higher Risk';
+    const isLimitedData = r.dataCoverageLabel === 'Limited';
+    let safetyTier = 'moderate';
+    if (hasHardConstraint || (!isLimitedData && (r.combinedScore < 45 || r.featureCounts.hotspotCount >= 2))) {
+      safetyTier = 'risk';
+    } else if (isLimitedData) {
+      safetyTier = 'limited';
+    } else if (r.combinedScore >= 70) {
+      safetyTier = 'safe';
+    } else {
+      safetyTier = 'moderate';
+    }
+
+    const TIER_COLORS = { safe: '#16a34a', moderate: '#f97316', risk: '#dc2626', limited: '#2563eb' };
+    const routeColor = TIER_COLORS[safetyTier];
+
+    let badge = 'Moderate Safety';
+    if (hasHardConstraint) badge = 'Road Blockage · High Risk';
+    else if (isLimitedData) badge = isShortest ? 'Shortest · Limited Data' : 'Route Option · Limited Data';
+    else if (safetyTier === 'risk') badge = 'High Risk';
+    else if (isRecommended && isShortest) badge = 'Safest & Shortest';
+    else if (isRecommended) badge = 'Safest (Recommended)';
+    else if (safetyTier === 'safe') badge = 'Safe Route';
+    else if (isShortest) badge = 'Shortest · Moderate';
 
     const item = {
       ...r,
@@ -457,10 +474,15 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
       isFastest,
       isPreferredBySlider,
       hasHardConstraint,
+      limitedData: isLimitedData,
+      safetyTier,
+      routeColor,
       badge,
       extraMinutesVsFastest: extraMinutesVsShortest,
     };
-    item.whyNotRecommended = buildWhyNotRecommended(item, { ...safest, isRecommended: true }, activeMode);
+    item.whyNotRecommended = isLimitedData
+      ? null
+      : buildWhyNotRecommended(item, { ...safest, isRecommended: true }, activeMode);
     return item;
   });
 

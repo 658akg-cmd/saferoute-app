@@ -31,15 +31,31 @@ const KNOWN_LOCALITIES = [
   'Silk Board', 'Majestic', 'Jayanagar', 'BTM Layout', 'Yelahanka', 'Bengaluru',
 ];
 
+const RELEVANT_NEWS_RE = /\b(waterlog\w*|flood\w*|drain\w*|sewage|manhole|inundat\w*|submerg\w*|heavy rain|downpour|road closure|road block\w*|closed|blockage|blocked|diversion|barricad\w*|accident\w*|crash\w*|collision|hit-and-run|fatal|run over|pothole\w*|crater\w*|damaged road|bad road|cave-in|road repair|construction|metro work|flyover|underpass|bridge|white-topping|digging|road widening|street ?light\w*|dark stretch|harass\w*|robbery|theft|snatch\w*|assault|women safety|pedestrian\w*|footpath\w*|crosswalk|crossing|traffic jam|gridlock|highway)\b/i;
+
+const NOISE_NEWS_RE = /\b(cricket|ipl|movie|film|box office|trailer|actor|actress|celebrity|election|vote|rally|campaign|minister speech|stock market|nifty|sensex|ipo|exam result|admission|wedding|horoscope|recipe)\b/i;
+
+function isRelevantSafetyHeadline(title) {
+  const t = String(title || '');
+  if (!t.trim()) return false;
+  if (NOISE_NEWS_RE.test(t) && !/\b(accident|road block|closure|waterlog|flood|construction|drainage|pothole)\b/i.test(t)) {
+    return false;
+  }
+  return RELEVANT_NEWS_RE.test(t);
+}
+
 function classifyIncident(title) {
   const t = (title || '').toLowerCase();
-  if (/\b(waterlog|flood|inundat|submerg|rain|heavy downpour)\b/.test(t)) return 'Waterlogging / Flood';
-  if (/\b(closure|closed|blockage|blocked|diversion|barricad)\b/.test(t)) return 'Road Closure';
-  if (/\b(accident|crash|collision|hit-and-run|fatal|run over|mowed)\b/.test(t)) return 'Accident';
-  if (/\b(pothole|crater|damaged road|bad road|cave-in)\b/.test(t)) return 'Pothole / Road Damage';
-  if (/\b(construction|metro work|flyover work|white-topping|digging)\b/.test(t)) return 'Construction';
-  if (/\b(harass|robbery|theft|snatch|assault|crime|police)\b/.test(t)) return 'Public Safety';
-  return 'Traffic Advisory';
+  if (/\b(waterlog\w*|flood\w*|inundat\w*|submerg\w*|heavy rain|downpour)\b/.test(t)) return 'Waterlogging / Flood';
+  if (/\b(drain\w*|sewage|manhole)\b/.test(t)) return 'Drainage / Sewage';
+  if (/\b(closure|closed|blockage|blocked|diversion|barricad\w*|road block\w*)\b/.test(t)) return 'Road Closure';
+  if (/\b(accident\w*|crash\w*|collision|hit-and-run|fatal|run over|mowed)\b/.test(t)) return 'Accident';
+  if (/\b(construction|metro work|flyover|underpass|bridge|white-topping|digging|road widening|road repair)\b/.test(t)) return 'Construction';
+  if (/\b(pothole\w*|crater\w*|damaged road|bad road|cave-in)\b/.test(t)) return 'Pothole / Road Damage';
+  if (/\b(street ?light\w*|dark stretch)\b/.test(t)) return 'Streetlight / Visibility';
+  if (/\b(harass\w*|robbery|theft|snatch\w*|assault|women safety|crime|police)\b/.test(t)) return 'Public Safety';
+  if (/\b(pedestrian\w*|footpath\w*|crossing)\b/.test(t)) return 'Pedestrian Safety';
+  return 'Road & Traffic Alert';
 }
 
 function extractLocality(title, defaultCity = 'Bengaluru') {
@@ -106,6 +122,7 @@ function parseRssItems(xmlText, limit = 5, defaultCity = 'Bengaluru') {
       title = title.slice(0, -(source.length + 3)).trim();
     }
 
+    if (!isRelevantSafetyHeadline(title)) continue;
     const dedupeKey = title.toLowerCase();
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
@@ -172,14 +189,14 @@ async function getRoadSafetyNews(areaInput) {
 
   if (isRaichurArea(area)) {
     scope = 'Raichur';
-    const raichurQuery = 'Raichur (accident OR rain OR flood OR traffic OR road OR police OR highway) when:30d';
+    const raichurQuery = 'Raichur ("road block" OR construction OR drainage OR waterlogging OR pothole OR accident OR streetlight OR "traffic diversion") when:30d';
     articles = await fetchRssQuery(raichurQuery, 'Raichur');
     if (articles.length === 0) {
-      const broaderRaichur = 'Raichur Karnataka (road OR traffic OR weather OR civic OR safety) when:90d';
+      const broaderRaichur = 'Raichur Karnataka (road OR highway OR drainage OR construction OR flood OR accident OR safety) when:90d';
       articles = await fetchRssQuery(broaderRaichur, 'Raichur');
     }
   } else {
-    const cityQuery = '(Bengaluru OR Bangalore) (accident OR waterlogging OR flood OR "road closure" OR pothole OR traffic) when:14d';
+    const cityQuery = '(Bengaluru OR Bangalore) ("road block" OR "road closure" OR construction OR drainage OR waterlogging OR pothole OR streetlight OR accident) when:14d';
     if (area && !/^bengaluru$|^bangalore$/i.test(area)) {
       const areaQuery = `(Bengaluru OR Bangalore) "${area}" (accident OR waterlogging OR flood OR traffic OR road) when:30d`;
       articles = await fetchRssQuery(areaQuery);
@@ -206,4 +223,4 @@ async function getRoadSafetyNews(areaInput) {
   return result;
 }
 
-module.exports = { getRoadSafetyNews, parseRssItems, classifyIncident, extractLocality, _clearCache: () => cache.map.clear() };
+module.exports = { getRoadSafetyNews, parseRssItems, isRelevantSafetyHeadline, classifyIncident, extractLocality, _clearCache: () => cache.map.clear() };
