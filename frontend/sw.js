@@ -1,8 +1,8 @@
-/* SafeRoute Service Worker v3: Network-first for app shell (so updates appear immediately),
- * cache fallback when offline, and cache-first for visited OpenStreetMap tiles.
+/* SafeRoute Service Worker v4: Network-first for app shell (so updates appear immediately),
+ * cache fallback when offline, and cache-first for visited 3D OpenFreeMap & OSM tiles.
  */
-const SHELL_CACHE = "saferoute-shell-v12";
-const TILE_CACHE = "saferoute-tiles-v2";
+const SHELL_CACHE = "saferoute-shell-v13";
+const TILE_CACHE = "saferoute-tiles-v3";
 
 const SHELL_ASSETS = [
   "/",
@@ -13,7 +13,6 @@ const SHELL_ASSETS = [
   "/css/reports.css",
   "/js/api.js",
   "/js/offline.js",
-  "/js/leaflet_safety_overlay.js",
   "/js/map.js",
   "/js/validation.js",
   "/js/authEmergency.js",
@@ -41,8 +40,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Cache-first for OpenStreetMap tiles so the map remains visible offline
-  if (url.hostname.includes("tile.openstreetmap.org")) {
+  // Cache-first for OpenFreeMap 3D vector tiles/styles and OpenStreetMap tiles
+  if (url.hostname.includes("tiles.openfreemap.org") || url.hostname.includes("tile.openstreetmap.org")) {
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(req);

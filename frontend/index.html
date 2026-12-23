@@ -22,7 +22,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/reports.css">
 </head>
@@ -431,7 +431,21 @@
       </div>
     </aside>
 
-    <div id="map" role="application" aria-label="Route map"></div>
+    <div class="map-stage">
+      <div id="map" role="application" aria-label="Interactive 3D route map"></div>
+      <div class="map-hud" role="toolbar" aria-label="3D map controls">
+        <div class="map-hud-seg" role="group" aria-label="Map view dimension">
+          <button type="button" id="map-btn-3d" class="hud-btn active" aria-pressed="true" title="3D Building &amp; Tilted View">3D</button>
+          <button type="button" id="map-btn-2d" class="hud-btn" aria-pressed="false" title="Flat Top-Down 2D View">2D</button>
+        </div>
+        <div class="map-hud-stack">
+          <button type="button" id="map-btn-rotate" class="hud-icon-btn" title="Rotate 3D view 45°" aria-label="Rotate 3D view">⟳</button>
+          <button type="button" id="map-btn-north" class="hud-icon-btn" title="Reset compass North" aria-label="Reset North">N</button>
+          <button type="button" id="map-btn-zoom-in" class="hud-icon-btn" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" id="map-btn-zoom-out" class="hud-icon-btn" title="Zoom out" aria-label="Zoom out">−</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- Mobile-Only 4-Tab Bottom Navigation Bar (Matches Mockup: Home | Safety | Report | Profile) -->
@@ -454,10 +468,9 @@
     </button>
   </nav>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="js/offline.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/leaflet_safety_overlay.js"></script>
   <script src="js/map.js"></script>
   <script src="js/validation.js"></script>
 
