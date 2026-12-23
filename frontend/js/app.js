@@ -117,6 +117,9 @@
   function applyTheme(theme, persist) {
     const isDark = theme === "dark";
     document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+    if (window.SafeRouteMap && typeof window.SafeRouteMap.setTheme === "function") {
+      window.SafeRouteMap.setTheme(isDark ? "dark" : "light");
+    }
     const btn = $("theme-toggle");
     if (btn) {
       btn.textContent = isDark ? "Light mode" : "Dark mode";
