@@ -177,6 +177,12 @@
           <h2 id="route-selected-title">Selected Route</h2>
           <p id="route-names" class="note"></p>
           <p class="figures"><strong id="route-distance"></strong> <span id="route-time"></span></p>
+          <div class="route-color-key" aria-label="Route color meaning">
+            <span><i class="rck-dot safe"></i>Safe</span>
+            <span><i class="rck-dot mod"></i>Moderate</span>
+            <span><i class="rck-dot risk"></i>Risk</span>
+            <span><i class="rck-dot lim"></i>Limited Data</span>
+          </div>
           <p id="severe-segment-alert" class="severe-alert" hidden></p>
           <div id="safety-protocol-disclaimer" class="protocol-disclaimer" hidden></div>
 
@@ -198,12 +204,14 @@
 
         <!-- Turn-by-Turn Offline Directions Chart with Landmarks -->
         <section id="directions-panel" class="directions-panel" hidden>
-          <div class="panel-header">
-            <h2>Turn-by-Turn Directions</h2>
-            <span class="score-pill">Saved Offline</span>
-          </div>
-          <p class="note">Follow these steps and nearby landmarks even if your internet disconnects.</p>
-          <ol id="directions-list" class="directions-list"></ol>
+          <details class="mobile-fold" open>
+            <summary class="fold-summary">
+              <span>Turn-by-Turn Directions</span>
+              <span class="score-pill">Offline</span>
+            </summary>
+            <p class="note" style="margin-top:6px;">Follow these steps and nearby landmarks even offline.</p>
+            <ol id="directions-list" class="directions-list"></ol>
+          </details>
         </section>
       </div>
 
@@ -280,25 +288,29 @@
 
         <!-- Live Weather & Rainfall/Flood Advisory -->
         <section id="weather-info" class="weather-panel" aria-live="polite">
-          <div class="panel-header">
-            <h2>Weather &amp; Flood Advisory</h2>
-            <span id="weather-badge" class="badge">Loading...</span>
-          </div>
-          <p id="weather-headline" class="weather-headline"></p>
-          <p id="weather-metrics" class="weather-metrics"></p>
-          <p id="weather-advisory" class="weather-advisory"></p>
-          <p id="weather-source" class="note"></p>
+          <details class="mobile-fold" open>
+            <summary class="fold-summary">
+              <span>Weather &amp; Flood Advisory</span>
+              <span id="weather-badge" class="badge">Loading...</span>
+            </summary>
+            <p id="weather-headline" class="weather-headline" style="margin-top:8px;"></p>
+            <p id="weather-metrics" class="weather-metrics"></p>
+            <p id="weather-advisory" class="weather-advisory"></p>
+            <p id="weather-source" class="note"></p>
+          </details>
         </section>
 
         <!-- Live Local Road & Accident News -->
         <section id="news-info" class="news-panel">
-          <div class="panel-header">
-            <h2>Local Road &amp; Accident News</h2>
-            <span id="news-scope" class="note">Bengaluru</span>
-          </div>
-          <p id="news-status" class="note">Loading recent local road headlines...</p>
-          <ul id="news-list" class="news-list"></ul>
-          <p id="news-disclaimer" class="note"></p>
+          <details class="mobile-fold" open>
+            <summary class="fold-summary">
+              <span>Road Safety, Construction &amp; Drainage Alerts</span>
+              <span id="news-scope" class="note">Raichur</span>
+            </summary>
+            <p id="news-status" class="note" style="margin-top:8px;">Loading relevant road &amp; safety alerts...</p>
+            <ul id="news-list" class="news-list"></ul>
+            <p id="news-disclaimer" class="note"></p>
+          </details>
         </section>
       </div>
 
