@@ -48,6 +48,13 @@
         type: "vector",
         url: "https://tiles.openfreemap.org/planet",
       },
+      "sr-terrain-dem": {
+        type: "raster-dem",
+        tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        maxzoom: 15,
+        encoding: "terrarium",
+      },
     },
     layers: [
       { id: "esri-imagery-layer", type: "raster", source: "esri-imagery" },
@@ -114,7 +121,7 @@
   }
 
   let activeTheme = currentDocTheme();
-  let mapLayerType = "map"; // "map" | "satellite"
+  let mapLayerType = "satellite"; // "map" | "satellite"
   let is3D = true;
 
   const layerState = {
@@ -489,9 +496,9 @@
       const colorStops = isSat
         ? [
             "interpolate", ["linear"], hVal,
-            8, "#d9cfc2",
-            22, "#c2ccd6",
-            55, "#92aec9",
+            8, "#dfd5c5",
+            20, "#c8d0d8",
+            45, "#9eb5cc",
           ]
         : isDark
           ? [
@@ -520,7 +527,8 @@
             "fill-extrusion-color": colorStops,
             "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.2, hVal],
             "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.2, bVal],
-            "fill-extrusion-opacity": isSat ? 0.8 : 0.86,
+            // Translucent architectural blend on Satellite so real satellite roof textures & shadows shine through!
+            "fill-extrusion-opacity": isSat ? 0.66 : 0.86,
             "fill-extrusion-vertical-gradient": true,
           },
         },
@@ -617,8 +625,68 @@
     });
   }
 
+
+  // --- 2b. Real 3D Terrain Elevation (AWS Terrarium DEM) + Atmospheric Sky Dome ---
+  function ensureTerrainAndSky() {
+    if (!canMutateStyle()) return;
+    try {
+      const isSat = mapLayerType === "satellite";
+      const isDark = activeTheme === "dark";
+
+      // Ensure DEM source exists on Vector styles too when 3D is active
+      if (is3D && !map.getSource("sr-terrain-dem")) {
+        try {
+          map.addSource("sr-terrain-dem", {
+            type: "raster-dem",
+            tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            maxzoom: 15,
+            encoding: "terrarium",
+          });
+        } catch (_) {}
+      }
+
+      if (typeof map.setTerrain === "function") {
+        if (is3D && map.getSource("sr-terrain-dem")) {
+          map.setTerrain({ source: "sr-terrain-dem", exaggeration: 1.25 });
+        } else {
+          map.setTerrain(null);
+        }
+      }
+
+      if (typeof map.setSky === "function") {
+        if (is3D) {
+          map.setSky(
+            isDark && !isSat
+              ? {
+                  "sky-color": "#0b1930",
+                  "horizon-color": "#1e3a5f",
+                  "fog-color": "#132642",
+                  "sky-horizon-blend": 0.55,
+                  "horizon-fog-blend": 0.65,
+                  "fog-ground-blend": 0.4,
+                }
+              : {
+                  "sky-color": "#3b82f6",
+                  "horizon-color": "#dbeafe",
+                  "fog-color": "#e2e8f0",
+                  "sky-horizon-blend": 0.55,
+                  "horizon-fog-blend": 0.7,
+                  "fog-ground-blend": 0.4,
+                }
+          );
+        } else {
+          map.setSky(undefined);
+        }
+      }
+    } catch (err) {
+      console.warn("SafeRouteMap terrain/sky skipped:", err);
+    }
+  }
+
   function hydrateAllLayers() {
     if (!canMutateStyle()) return;
+    ensureTerrainAndSky();
     ensure3DBuildings();
     ensureSafeRouteLayers();
     applyBoundary();
@@ -1172,8 +1240,8 @@
         map.jumpTo({
           center: pt.coord,
           bearing: sim.bearing,
-          pitch: 70,
-          zoom: Math.max(17.4, map.getZoom()),
+          pitch: 72,
+          zoom: Math.max(17.7, map.getZoom()),
         });
       }
     }
@@ -1221,8 +1289,8 @@
     // Smooth cinematic swoop down to street-level 3D, then start walking loop
     map.flyTo({
       center: coords[0],
-      zoom: 17.6,
-      pitch: 70,
+      zoom: 17.8,
+      pitch: 72,
       bearing: sim.bearing,
       duration: 950,
     });
@@ -1305,6 +1373,7 @@
   function set3DMode(enabled) {
     is3D = !!enabled;
     syncHudUI();
+    ensureTerrainAndSky();
     ensure3DBuildings();
     map.easeTo({
       pitch: is3D ? DEFAULT_PITCH_3D : 0,
