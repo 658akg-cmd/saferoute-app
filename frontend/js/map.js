@@ -1,5 +1,7 @@
-/* map.js: Clean MapLibre GL JS 3D/2D + Google Maps-style Satellite Hybrid interactive map
- * with 3D extruded buildings, glowing multi-layer routes, safety overlay, report markers, and live GPS.
+/* map.js: Bulletproof MapLibre GL JS 3D/2D + Google Maps-style Satellite Hybrid interactive map
+ * - Strictly typed MapLibre v4 expressions (guaranteed route rendering on Light, Dark & Satellite)
+ * - 3D extruded buildings (isolated so basemap quirks can never block route layers)
+ * - 4-layer glowing routes + clickable alternatives + 3D Start/Dest pins + safety overlay + live GPS
  */
 (function () {
   const VECTOR_STYLES = {
@@ -62,7 +64,30 @@
   };
   const categoryLabel = (c) => (CATEGORY[c] ? CATEGORY[c].label : c);
 
-  const ALT_COLORS = ["#f59e0b", "#6366f1", "#64748b", "#ec4899"];
+  const ROUTE_COLORS = {
+    safe: "#16a34a",     // Green: Safe (sufficient data)
+    moderate: "#f97316", // Orange: Moderate safety
+    risk: "#dc2626",     // Red: High risk / road blockage
+    limited: "#2563eb",  // Blue: Insufficient / limited data
+  };
+
+  function getRouteSafetyColor(alt) {
+    if (!alt) return ROUTE_COLORS.limited;
+    if (alt.hasHardConstraint || alt.safetyTier === "risk") return ROUTE_COLORS.risk;
+    const isLimited =
+      alt.safetyTier === "limited" ||
+      alt.limitedData === true ||
+      alt.dataCoverageLabel === "Limited" ||
+      (alt.featureCounts && Number.isFinite(alt.featureCounts.coveragePct) && alt.featureCounts.coveragePct < 40);
+    if (isLimited) return ROUTE_COLORS.limited;
+    if (alt.safetyTier === "safe") return ROUTE_COLORS.safe;
+    if (alt.safetyTier === "moderate") return ROUTE_COLORS.moderate;
+    const score = Number(alt.combinedScore);
+    if (!Number.isFinite(score)) return ROUTE_COLORS.limited;
+    if (score >= 70) return ROUTE_COLORS.safe;
+    if (score >= 45) return ROUTE_COLORS.moderate;
+    return ROUTE_COLORS.risk;
+  }
 
   const RAICHUR_HUBS = [
     { name: "IIIT Raichur Campus (Wadavatti)", lat: 16.19635, lon: 77.44125, color: "#14b8a6" },
@@ -81,9 +106,7 @@
   let activeTheme = currentDocTheme();
   let mapLayerType = "map"; // "map" | "satellite"
   let is3D = true;
-  let styleReady = false;
 
-  // Persistent state so Map/Satellite & Light/Dark switches never lose routes or overlays
   const layerState = {
     boundary: { feature: null, visible: false },
     hubsCity: "raichur",
@@ -154,10 +177,14 @@
   function toLngLatCoords(geometry) {
     if (!geometry) return [];
     if (Array.isArray(geometry)) {
-      return geometry.map((pt) => (Array.isArray(pt) ? [pt[1], pt[0]] : [pt.lng, pt.lat]));
+      return geometry
+        .map((pt) => (Array.isArray(pt) ? [Number(pt[1]), Number(pt[0])] : [Number(pt.lng), Number(pt.lat)]))
+        .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
     }
     if (geometry.coordinates && Array.isArray(geometry.coordinates)) {
-      return geometry.coordinates.map(([lon, lat]) => [lon, lat]);
+      return geometry.coordinates
+        .map(([lon, lat]) => [Number(lon), Number(lat)])
+        .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
     }
     return [];
   }
@@ -179,213 +206,210 @@
     };
   }
 
-  function upsertSource(id, data) {
-    const src = map.getSource(id);
-    if (src) {
-      src.setData(data);
-    } else {
-      map.addSource(id, { type: "geojson", data });
+  function canMutateStyle() {
+    try {
+      const st = map.getStyle();
+      return !!(st && st.layers);
+    } catch (_) {
+      return false;
     }
   }
 
-  function addLayerIfMissing(def, beforeId) {
-    if (map.getLayer(def.id)) return;
-    if (beforeId && map.getLayer(beforeId)) {
-      map.addLayer(def, beforeId);
-    } else {
-      map.addLayer(def);
+  function upsertSource(id, data) {
+    try {
+      const src = map.getSource(id);
+      if (src) {
+        src.setData(data);
+      } else {
+        map.addSource(id, { type: "geojson", data });
+      }
+      return true;
+    } catch (err) {
+      console.warn("SafeRouteMap source error:", id, err);
+      return false;
     }
+  }
+
+  function safeAddLayer(def, beforeId, fallbackPaint) {
+    try {
+      if (map.getLayer(def.id)) return true;
+      if (beforeId && map.getLayer(beforeId)) {
+        map.addLayer(def, beforeId);
+      } else {
+        map.addLayer(def);
+      }
+      return true;
+    } catch (err) {
+      if (fallbackPaint) {
+        try {
+          const simple = Object.assign({}, def, { paint: fallbackPaint });
+          map.addLayer(simple);
+          return true;
+        } catch (err2) {
+          console.warn("SafeRouteMap fallback layer error:", def.id, err2);
+        }
+      } else {
+        console.warn("SafeRouteMap layer error:", def.id, err);
+      }
+      return false;
+    }
+  }
+
+  function colorExpr(fallbackHex) {
+    return ["case", ["has", "color"], ["to-color", ["get", "color"]], fallbackHex];
   }
 
   function findFirstSymbolLayerId() {
-    const style = map.getStyle();
-    if (!style || !Array.isArray(style.layers)) return undefined;
-    const sym = style.layers.find((l) => l.type === "symbol" && l.layout && l.layout["text-field"]);
-    return sym ? sym.id : undefined;
-  }
-
-  // --- 3D Extruded Buildings (on Vector Map style) ---
-  function ensure3DBuildings() {
-    if (mapLayerType === "satellite") return;
-    const style = map.getStyle();
-    if (!style || !style.sources) return;
-
-    const existingExtrusion = (style.layers || []).find((l) => l.type === "fill-extrusion");
-    if (existingExtrusion) {
-      try {
-        map.setLayoutProperty(existingExtrusion.id, "visibility", is3D ? "visible" : "none");
-      } catch (_) {}
-      return;
+    try {
+      const style = map.getStyle();
+      if (!style || !Array.isArray(style.layers)) return undefined;
+      const sym = style.layers.find((l) => l.type === "symbol" && l.layout && l.layout["text-field"]);
+      return sym ? sym.id : undefined;
+    } catch (_) {
+      return undefined;
     }
-
-    const vectorSourceKey = Object.keys(style.sources).find((k) => style.sources[k].type === "vector");
-    if (!vectorSourceKey) return;
-
-    const labelLayerId = findFirstSymbolLayerId();
-    const isDark = activeTheme === "dark";
-
-    addLayerIfMissing(
-      {
-        id: "sr-3d-buildings",
-        source: vectorSourceKey,
-        "source-layer": "building",
-        type: "fill-extrusion",
-        minzoom: 14,
-        filter: ["!=", ["get", "hide_3d"], true],
-        layout: { visibility: is3D ? "visible" : "none" },
-        paint: {
-          "fill-extrusion-color": isDark
-            ? [
-                "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10],
-                0, "#162640",
-                25, "#1e3a5f",
-                60, "#25507a",
-              ]
-            : [
-                "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10],
-                0, "#dce4ec",
-                25, "#c5d3e0",
-                60, "#aec2d6",
-              ],
-          "fill-extrusion-height": [
-            "interpolate", ["linear"], ["zoom"],
-            14, 0,
-            14.8, ["coalesce", ["get", "render_height"], 9],
-          ],
-          "fill-extrusion-base": [
-            "interpolate", ["linear"], ["zoom"],
-            14, 0,
-            14.8, ["coalesce", ["get", "render_min_height"], 0],
-          ],
-          "fill-extrusion-opacity": isDark ? 0.82 : 0.78,
-        },
-      },
-      labelLayerId
-    );
   }
 
-  // --- SafeRoute GeoJSON Sources & 3D Route Layers ---
+  // --- 1. Ensure All SafeRoute GeoJSON Sources & Route Layers (ALWAYS runs first & never blocked!) ---
   function ensureSafeRouteLayers() {
-    // 1. Pilot Boundary
+    if (!canMutateStyle()) return false;
+
+    // Pilot Boundary
     upsertSource("sr-boundary", emptyFC());
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-boundary-fill",
       type: "fill",
       source: "sr-boundary",
       paint: { "fill-color": "#14b8a6", "fill-opacity": 0.08 },
     });
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-boundary-line",
       type: "line",
       source: "sr-boundary",
       paint: { "line-color": "#14b8a6", "line-width": 2.2, "line-dasharray": [5, 4] },
     });
 
-    // 2. GPS Accuracy Ring
+    // GPS Accuracy Ring
     upsertSource("sr-gps-acc", emptyFC());
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-gps-acc-fill",
       type: "fill",
       source: "sr-gps-acc",
       paint: { "fill-color": "#3b82f6", "fill-opacity": 0.14 },
     });
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-gps-acc-line",
       type: "line",
       source: "sr-gps-acc",
       paint: { "line-color": "#3b82f6", "line-width": 1.4, "line-opacity": 0.6 },
     });
 
-    // 3. Alternative Routes (clickable dashed ribbons with dark casing)
+    // Alternative Routes (clickable dashed ribbons with dark casing)
     upsertSource("sr-alt-routes", emptyFC());
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-alt-routes-casing",
       type: "line",
       source: "sr-alt-routes",
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": "#0b192c", "line-width": 7, "line-opacity": 0.55 },
+      paint: { "line-color": "#0b192c", "line-width": 7.5, "line-opacity": 0.6 },
     });
-    addLayerIfMissing({
-      id: "sr-alt-routes-line",
-      type: "line",
-      source: "sr-alt-routes",
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ["coalesce", ["get", "color"], "#f59e0b"],
-        "line-width": 4.2,
-        "line-opacity": 0.88,
-        "line-dasharray": [2.2, 1.5],
+    safeAddLayer(
+      {
+        id: "sr-alt-routes-line",
+        type: "line",
+        source: "sr-alt-routes",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": colorExpr("#f59e0b"),
+          "line-width": 4.5,
+          "line-opacity": 0.92,
+          "line-dasharray": [2.2, 1.5],
+        },
       },
-    });
+      undefined,
+      { "line-color": "#f59e0b", "line-width": 4.5, "line-opacity": 0.92, "line-dasharray": [2.2, 1.5] }
+    );
 
-    // 4. Primary Selected Route (4-Layer Glowing 3D Ribbon — crisp on both Map & Satellite)
+    // Primary Selected Route (4-Layer High-Visibility Glowing 3D Ribbon)
     upsertSource("sr-active-route", emptyFC());
-    addLayerIfMissing({
-      id: "sr-route-glow",
-      type: "line",
-      source: "sr-active-route",
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ["coalesce", ["get", "color"], "#14b8a6"],
-        "line-width": 18,
-        "line-blur": 11,
-        "line-opacity": 0.36,
+    safeAddLayer(
+      {
+        id: "sr-route-glow",
+        type: "line",
+        source: "sr-active-route",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": colorExpr("#14b8a6"),
+          "line-width": 18,
+          "line-blur": 10,
+          "line-opacity": 0.38,
+        },
       },
-    });
-    addLayerIfMissing({
+      undefined,
+      { "line-color": "#14b8a6", "line-width": 16, "line-blur": 8, "line-opacity": 0.35 }
+    );
+    safeAddLayer({
       id: "sr-route-casing",
       type: "line",
       source: "sr-active-route",
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": "#081426", "line-width": 9.5, "line-opacity": 0.9 },
+      paint: { "line-color": "#081426", "line-width": 10, "line-opacity": 0.92 },
     });
-    addLayerIfMissing({
-      id: "sr-route-core",
-      type: "line",
-      source: "sr-active-route",
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ["coalesce", ["get", "color"], "#14b8a6"],
-        "line-width": 5.5,
-        "line-opacity": 0.98,
+    safeAddLayer(
+      {
+        id: "sr-route-core",
+        type: "line",
+        source: "sr-active-route",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": colorExpr("#14b8a6"),
+          "line-width": 6,
+          "line-opacity": 1,
+        },
       },
-    });
-    addLayerIfMissing({
+      undefined,
+      { "line-color": "#14b8a6", "line-width": 6, "line-opacity": 1 }
+    );
+    safeAddLayer({
       id: "sr-route-flow",
       type: "line",
       source: "sr-active-route",
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": "#ffffff",
-        "line-width": 2.1,
-        "line-opacity": 0.75,
+        "line-width": 2.2,
+        "line-opacity": 0.78,
         "line-dasharray": [1.8, 3.2],
       },
     });
 
-    // 5. Infrastructure Safety Overlay
+    // Infrastructure Safety Overlay
     upsertSource("sr-safety-segments", emptyFC());
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-safety-seg-casing",
       type: "line",
       source: "sr-safety-segments",
       layout: { "line-join": "round", "line-cap": "round" },
       paint: { "line-color": "#081426", "line-width": 9.5, "line-opacity": 0.78 },
     });
-    addLayerIfMissing({
-      id: "sr-safety-seg-line",
-      type: "line",
-      source: "sr-safety-segments",
-      layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ["coalesce", ["get", "color"], "#14b8a6"],
-        "line-width": 5.6,
-        "line-opacity": 0.94,
+    safeAddLayer(
+      {
+        id: "sr-safety-seg-line",
+        type: "line",
+        source: "sr-safety-segments",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": colorExpr("#14b8a6"),
+          "line-width": 5.6,
+          "line-opacity": 0.94,
+        },
       },
-    });
+      undefined,
+      { "line-color": "#14b8a6", "line-width": 5.6, "line-opacity": 0.94 }
+    );
 
     upsertSource("sr-safety-points", emptyFC());
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-safety-hotspots",
       type: "circle",
       source: "sr-safety-points",
@@ -398,7 +422,7 @@
         "circle-opacity": 0.95,
       },
     });
-    addLayerIfMissing({
+    safeAddLayer({
       id: "sr-safety-facilities",
       type: "circle",
       source: "sr-safety-points",
@@ -411,6 +435,66 @@
         "circle-opacity": 0.95,
       },
     });
+    return true;
+  }
+
+  // --- 2. 3D Extruded Buildings (isolated & strictly-typed so it can NEVER break routes) ---
+  function ensure3DBuildings() {
+    if (mapLayerType === "satellite" || !canMutateStyle()) return;
+    try {
+      const style = map.getStyle();
+      if (!style || !style.sources) return;
+
+      const existingExtrusion = (style.layers || []).find((l) => l.type === "fill-extrusion");
+      if (existingExtrusion) {
+        map.setLayoutProperty(existingExtrusion.id, "visibility", is3D ? "visible" : "none");
+        return;
+      }
+
+      const vectorSourceKey = Object.keys(style.sources).find((k) => style.sources[k].type === "vector");
+      if (!vectorSourceKey) return;
+
+      const labelLayerId = findFirstSymbolLayerId();
+      const isDark = activeTheme === "dark";
+
+      safeAddLayer(
+        {
+          id: "sr-3d-buildings",
+          source: vectorSourceKey,
+          "source-layer": "building",
+          type: "fill-extrusion",
+          minzoom: 14,
+          layout: { visibility: is3D ? "visible" : "none" },
+          paint: {
+            "fill-extrusion-color": isDark
+              ? [
+                  "interpolate", ["linear"], ["to-number", ["get", "render_height"], 10],
+                  0, "#162640",
+                  25, "#1e3a5f",
+                  60, "#25507a",
+                ]
+              : [
+                  "interpolate", ["linear"], ["to-number", ["get", "render_height"], 10],
+                  0, "#dce4ec",
+                  25, "#c5d3e0",
+                  60, "#aec2d6",
+                ],
+            "fill-extrusion-height": ["to-number", ["get", "render_height"], 9],
+            "fill-extrusion-base": ["to-number", ["get", "render_min_height"], 0],
+            "fill-extrusion-opacity": isDark ? 0.8 : 0.76,
+          },
+        },
+        labelLayerId,
+        {
+          "fill-extrusion-color": isDark ? "#1e3a5f" : "#c5d3e0",
+          "fill-extrusion-height": 10,
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.75,
+        }
+      );
+    } catch (err) {
+      console.warn("SafeRouteMap 3D buildings skipped:", err);
+    }
   }
 
   // --- Interactive Click & Hover Handlers ---
@@ -484,7 +568,7 @@
   }
 
   function hydrateAllLayers() {
-    styleReady = true;
+    if (!canMutateStyle()) return;
     ensure3DBuildings();
     ensureSafeRouteLayers();
     applyBoundary();
@@ -493,7 +577,14 @@
     applyUserAccuracy();
   }
 
+  // Listen on load, style.load, AND styledata so inline Satellite styles & vector styles ALWAYS hydrate routes
+  map.on("load", hydrateAllLayers);
   map.on("style.load", hydrateAllLayers);
+  map.on("styledata", () => {
+    if (canMutateStyle() && !map.getLayer("sr-route-core")) {
+      hydrateAllLayers();
+    }
+  });
   bindInteractiveLayers();
 
   // --- Marker Builders ---
@@ -556,9 +647,10 @@
   }
   renderCityHubs("raichur");
 
-  // --- Data Appliers ---
+  // --- Data Appliers (auto-ensure layers exist right before updating!) ---
   function applyBoundary() {
-    if (!styleReady) return;
+    if (!canMutateStyle()) return;
+    if (!map.getLayer("sr-boundary-line")) ensureSafeRouteLayers();
     const { feature, visible } = layerState.boundary;
     if (!visible || !feature) {
       upsertSource("sr-boundary", emptyFC());
@@ -569,7 +661,14 @@
   }
 
   function applyRoutes() {
-    if (!styleReady) return;
+    if (!canMutateStyle()) {
+      map.once("styledata", hydrateAllLayers);
+      return;
+    }
+    if (!map.getLayer("sr-route-core")) {
+      ensureSafeRouteLayers();
+    }
+
     if (layerState.alternatives) {
       const { alternatives, selectedIndex } = layerState.alternatives;
       const altFeatures = [];
@@ -579,25 +678,27 @@
         const coords = toLngLatCoords(alt.geometry);
         if (coords.length < 2) return;
         const isSelected = idx === selectedIndex;
+        const safetyColor = getRouteSafetyColor(alt);
         if (!isSelected) {
-          const altColor = alt.hasHardConstraint ? "#dc2626" : ALT_COLORS[idx % ALT_COLORS.length];
           const mins = Math.max(1, Math.round(alt.durationSeconds / 60));
           const km = alt.distanceMeters < 1000 ? alt.distanceMeters + " m" : (alt.distanceMeters / 1000).toFixed(1) + " km";
+          const isLimited = safetyColor === ROUTE_COLORS.limited;
           altFeatures.push({
             type: "Feature",
             geometry: { type: "LineString", coordinates: coords },
             properties: {
               altIndex: idx,
-              color: altColor,
+              color: safetyColor,
               tooltip:
-                "Route " + alt.routeNumber + " (" + alt.badge + ") · " + km + " · " + mins + " min · Score " + alt.combinedScore + "/100 — Click to inspect",
+                "Route " + alt.routeNumber + " (" + alt.badge + ") · " + km + " · " + mins + " min" +
+                (isLimited ? " · Limited Data" : " · Score " + alt.combinedScore + "/100") + " — Tap to select",
             },
           });
         } else {
           activeFeatures.push({
             type: "Feature",
             geometry: { type: "LineString", coordinates: coords },
-            properties: { color: alt.isRecommended ? "#14b8a6" : "#3b82f6" },
+            properties: { color: safetyColor },
           });
         }
       });
@@ -627,7 +728,8 @@
   }
 
   function applySafetyOverlay() {
-    if (!styleReady) return;
+    if (!canMutateStyle()) return;
+    if (!map.getLayer("sr-safety-seg-line")) ensureSafeRouteLayers();
     const geo = layerState.safetyOverlay;
     if (!geo || !Array.isArray(geo.features)) {
       upsertSource("sr-safety-segments", emptyFC());
@@ -646,7 +748,8 @@
   }
 
   function applyUserAccuracy() {
-    if (!styleReady) return;
+    if (!canMutateStyle()) return;
+    if (!map.getLayer("sr-gps-acc-line")) ensureSafeRouteLayers();
     const loc = layerState.userLoc;
     if (!loc || !loc.accuracy) {
       upsertSource("sr-gps-acc", emptyFC());
@@ -903,8 +1006,9 @@
     if (next === mapLayerType) return;
     mapLayerType = next;
     syncHudUI();
-    styleReady = false;
     map.setStyle(activeStyleSpec());
+    // Ensure inline Satellite style object hydrates immediately once ready
+    setTimeout(hydrateAllLayers, 150);
   }
 
   function rotateView(deltaDeg) {
@@ -928,8 +1032,8 @@
     if (next === activeTheme) return;
     activeTheme = next;
     if (mapLayerType === "map") {
-      styleReady = false;
       map.setStyle(VECTOR_STYLES[activeTheme]);
+      setTimeout(hydrateAllLayers, 150);
     }
   }
 
@@ -941,7 +1045,6 @@
     new ResizeObserver(() => map.resize()).observe(mapContainer);
   }
 
-  // Wire Clean Top-Right HUD buttons
   const bindBtn = (id, fn) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", fn);

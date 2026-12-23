@@ -409,14 +409,31 @@
     renderComparisonTable();
     cardsWrap.replaceChildren();
 
+    const allLimited = state.alternatives.every((a) => a.safetyTier === "limited" || a.limitedData || a.dataCoverageLabel === "Limited");
+    const qpWrap = $("quick-picks");
+    if (qpWrap && allLimited) qpWrap.hidden = true;
+    if (allLimited) {
+      $("comparison-summary").textContent =
+        "Limited street-level safety data here — showing " + n + " available routes in blue so you can pick the one you prefer.";
+    }
+
+    function getTier(alt) {
+      if (alt.hasHardConstraint || alt.safetyTier === "risk") return "risk";
+      if (alt.safetyTier === "limited" || alt.limitedData || alt.dataCoverageLabel === "Limited") return "limited";
+      if (alt.safetyTier === "safe") return "safe";
+      if (alt.safetyTier === "moderate") return "moderate";
+      const sc = Number(alt.combinedScore);
+      if (!Number.isFinite(sc)) return "limited";
+      if (sc >= 70) return "safe";
+      if (sc >= 45) return "moderate";
+      return "risk";
+    }
+
     state.alternatives.forEach((alt, idx) => {
+      const tier = getTier(alt);
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "route-card"
-        + (alt.isRecommended ? " is-recommended" : "")
-        + (alt.isShortest ? " is-shortest" : "")
-        + (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " is-risky" : "")
-        + (idx === state.selectedIndex ? " selected" : "");
+      card.className = "route-card tier-" + tier + (idx === state.selectedIndex ? " selected" : "");
       card.setAttribute("aria-pressed", String(idx === state.selectedIndex));
 
       const top = document.createElement("div");
@@ -425,7 +442,7 @@
       title.className = "rc-title";
       title.textContent = "Route " + alt.routeNumber;
       const badge = document.createElement("span");
-      badge.className = "rc-badge" + (alt.isRecommended ? " rec" : (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " risk" : (alt.isShortest ? " fast" : "")));
+      badge.className = "rc-badge tier-" + tier;
       badge.textContent = alt.badge;
       top.append(title, badge);
 
@@ -433,7 +450,7 @@
       stats.className = "rc-stats";
       const scoreSpan = document.createElement("span");
       scoreSpan.className = "rc-score";
-      scoreSpan.textContent = "Safety: " + alt.combinedScore + "/100";
+      scoreSpan.textContent = tier === "limited" ? "Limited Data" : ("Safety: " + alt.combinedScore + "/100");
       const distSpan = document.createElement("span");
       distSpan.textContent = formatDistance(alt.distanceMeters);
       const timeSpan = document.createElement("span");
@@ -496,13 +513,19 @@
   }
 
   function renderSelectedRouteDetails(alt) {
+    const tier = (alt.hasHardConstraint || alt.safetyTier === "risk") ? "risk"
+      : (alt.safetyTier === "limited" || alt.limitedData || alt.dataCoverageLabel === "Limited") ? "limited"
+      : (alt.safetyTier === "safe" || Number(alt.combinedScore) >= 70) ? "safe"
+      : (Number(alt.combinedScore) >= 45 ? "moderate" : "risk");
     const badgePill = $("route-badge-pill");
     if (badgePill) {
       badgePill.textContent = alt.badge;
-      badgePill.className = "rc-badge" + (alt.isRecommended ? " rec" : (alt.badge === "Higher Risk" || alt.hasHardConstraint ? " risk" : " fast"));
+      badgePill.className = "rc-badge tier-" + tier;
     }
     const scorePill = $("route-score-pill");
-    if (scorePill) scorePill.textContent = "Safety Score " + alt.combinedScore + "/100";
+    if (scorePill) {
+      scorePill.textContent = tier === "limited" ? "Blue · Limited Data" : ("Safety " + alt.combinedScore + "/100");
+    }
 
     $("route-selected-title").textContent = "Route " + alt.routeNumber;
     $("route-names").textContent = state.origin.name + " → " + state.destination.name;
@@ -523,7 +546,7 @@
     const discEl = $("safety-protocol-disclaimer");
     if (discEl) {
       const msg = state.safetyProtocolDisclaimer || (alt && alt.dataCoverageLabel === "Limited"
-        ? "Safety Protocol Notice (Limited Local Data): Detailed street-level lighting/hazard data is limited along parts of this Raichur route. Do NOT assume guaranteed safety — stick to well-lit main roads (Gadwal Road / Station Road), travel with friends at night, and report hazards after reaching safely."
+        ? "Limited local data along this area (shown in blue). Stick to main lit roads at night and report any hazards you spot."
         : "");
       discEl.textContent = msg;
       discEl.hidden = !msg;
@@ -1304,4 +1327,14 @@
   } catch (err) {
     console.warn("Could not restore previous session:", err);
   }
+
+  // Keep secondary panels collapsed on mobile so users aren't overwhelmed with info
+  function syncMobileFolds() {
+    const isMob = window.matchMedia && window.matchMedia("(max-width: 860px)").matches;
+    document.querySelectorAll("details.mobile-fold").forEach((d) => {
+      if (!isMob) d.setAttribute("open", "");
+      else d.removeAttribute("open");
+    });
+  }
+  syncMobileFolds();
 })();
