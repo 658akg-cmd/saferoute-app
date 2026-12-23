@@ -862,3 +862,87 @@ textarea:focus {
   .sr-3d-pin { font-size: .68rem; padding: 3px 8px 3px 3px; }
 }
 
+
+/* ============================================================================
+ * 4-COLOR HONEST SAFETY SYSTEM (GREEN / ORANGE / RED / BLUE) + CLEAN MOBILE UX
+ * ============================================================================ */
+.route-card.tier-safe { border-left-color: #16a34a; }
+.route-card.tier-moderate { border-left-color: #f97316; }
+.route-card.tier-risk { border-left-color: #dc2626; }
+.route-card.tier-limited { border-left-color: #2563eb; }
+
+.rc-badge.tier-safe { background: #ecfdf5; color: #065f46; border-color: #16a34a; }
+.rc-badge.tier-moderate { background: #fff7ed; color: #9a3412; border-color: #f97316; }
+.rc-badge.tier-risk { background: #fef2f2; color: #991b1b; border-color: #dc2626; }
+.rc-badge.tier-limited { background: #eff6ff; color: #1e40af; border-color: #2563eb; }
+
+[data-theme="dark"] .rc-badge.tier-safe { background: #064e3b; color: #6ee7b7; border-color: #16a34a; }
+[data-theme="dark"] .rc-badge.tier-moderate { background: #431407; color: #fdba74; border-color: #f97316; }
+[data-theme="dark"] .rc-badge.tier-risk { background: #450a0a; color: #fca5a5; border-color: #dc2626; }
+[data-theme="dark"] .rc-badge.tier-limited { background: #172554; color: #93c5fd; border-color: #3b82f6; }
+
+/* Compact 1-line 4-Color Route Key */
+.route-color-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0 4px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  font-size: .73rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.route-color-key span { display: inline-flex; align-items: center; gap: 5px; }
+.rck-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.rck-dot.safe { background: #16a34a; }
+.rck-dot.mod { background: #f97316; }
+.rck-dot.risk { background: #dc2626; }
+.rck-dot.lim { background: #2563eb; }
+
+/* Clean Collapsible Accordions */
+.fold-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: .95rem;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+.fold-summary::-webkit-details-marker { display: none; }
+.fold-summary::after {
+  content: "▾";
+  font-size: .85rem;
+  color: var(--muted);
+  margin-left: 6px;
+  transition: transform .15s ease;
+}
+details.mobile-fold:not([open]) > .fold-summary::after { transform: rotate(-90deg); }
+
+/* Mobile Simplification (<= 860px): Calm, Scannable, Zero Overload */
+@media (max-width: 860px) {
+  .city-phase-banner { display: none !important; }
+  .quick-dest-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .quick-dest-chip { flex-shrink: 0; }
+
+  /* Keep Safety tab clean & scannable on phone screens */
+  .comp-table-wrap,
+  .pref-slider-box { display: none !important; }
+  .route-card .rc-chips,
+  .route-card .rc-list { display: none; }
+  .route-card { padding: 10px 11px; }
+  .route-card .rc-stats { margin-bottom: 0; }
+  .side { padding: 11px 12px; }
+  .side section { padding: 12px; margin-bottom: 10px; }
+}
