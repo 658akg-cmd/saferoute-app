@@ -452,12 +452,20 @@
           <button type="button" id="map-btn-street" class="hud-btn active" aria-pressed="true" title="Standard 3D Street Map">Map</button>
           <button type="button" id="map-btn-sat" class="hud-btn" aria-pressed="false" title="Satellite View with Roads">Satellite</button>
         </div>
+        <button type="button" id="map-btn-sim" class="hud-sim-btn" hidden title="Simulate walking along this route in 3D">▶ 3D Walk</button>
         <div class="map-hud-stack">
           <button type="button" id="map-btn-rotate" class="hud-icon-btn" title="Rotate 3D view 45°" aria-label="Rotate 3D view">⟳</button>
           <button type="button" id="map-btn-north" class="hud-icon-btn" title="Reset compass North" aria-label="Reset North">N</button>
           <button type="button" id="map-btn-zoom-in" class="hud-icon-btn" title="Zoom in" aria-label="Zoom in">+</button>
           <button type="button" id="map-btn-zoom-out" class="hud-icon-btn" title="Zoom out" aria-label="Zoom out">−</button>
         </div>
+      </div>
+      <div id="sim-bar" class="sim-bar" hidden role="region" aria-label="3D Walk simulation controls">
+        <span class="sim-label">3D Walk <strong id="sim-progress">0%</strong></span>
+        <button type="button" id="sim-pause" class="sim-ctrl-btn" title="Pause or resume simulation">⏸</button>
+        <button type="button" id="sim-speed" class="sim-ctrl-btn" title="Change preview speed">1x</button>
+        <button type="button" id="sim-follow" class="sim-ctrl-btn" hidden title="Re-center camera on walker">Follow</button>
+        <button type="button" id="sim-stop" class="sim-ctrl-btn sim-stop-btn" title="Stop 3D Walk">⏹</button>
       </div>
     </div>
   </main>
