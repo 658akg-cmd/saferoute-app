@@ -390,6 +390,15 @@
       barEl.hidden = true;
     }
   }
+  // Stop GPS must stay reachable while the search form is collapsed
+  const realStop = $("stop-tracking-btn");
+  const barStop = $("collapsed-stop-gps");
+  if (realStop && barStop) {
+    const syncStop = () => { barStop.hidden = realStop.hidden; };
+    new MutationObserver(syncStop).observe(realStop, { attributes: true, attributeFilter: ["hidden"] });
+    barStop.addEventListener("click", () => realStop.click());
+    syncStop();
+  }
   const expandBtn = $("search-expand-btn");
   if (expandBtn) expandBtn.addEventListener("click", () => setSearchFormCollapsed(false));
 
