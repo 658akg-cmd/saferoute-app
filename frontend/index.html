@@ -24,16 +24,16 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/reports.css">
 </head>
-<body data-mobile-tab="home">
+<body data-mobile-tab="home" data-report-view="list">
   <!-- Offline / Saved Route Banner -->
   <div id="offline-banner" class="offline-banner" role="alert" hidden>
-    <span id="offline-banner-text">Offline Mode — Showing saved route &amp; cached data. Your route remains available without internet.</span>
+    <span id="offline-banner-text">Offline Mode — Showing saved route &amp; cached data.</span>
   </div>
 
-  <!-- Top Header (Clean Desktop Bar / Compact Dark Navy Mobile Header) -->
+  <!-- Minimal Clean Header -->
   <header class="top">
     <div class="brand">
-      <button type="button" id="drawer-open-btn" class="menu-icon-btn" aria-label="Open menu" title="Menu, City Switch &amp; Settings">
+      <button type="button" id="drawer-open-btn" class="menu-icon-btn" aria-label="Open menu" title="Menu: City, Alerts, Weather &amp; Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
         </svg>
@@ -47,7 +47,7 @@
       <div class="brand-text">
         <div class="brand-title-row">
           <h1>SafeRoute</h1>
-          <button type="button" id="active-city-pill" class="city-pill" title="Switch city / pilot region">Raichur · Beta</button>
+          <button type="button" id="active-city-pill" class="city-pill" title="Switch city">Raichur · Beta</button>
         </div>
         <p>Navigate Smart. Travel Safe.</p>
       </div>
@@ -64,40 +64,109 @@
     </div>
   </header>
 
-  <!-- Slide-Out Side Drawer (Clean App Menu for City Switcher, Account, Settings & Install) -->
+  <!-- Slide-Out Side Drawer (All Secondary Tools: City, Weather, Safety News, Preferences, SOS, Settings) -->
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
   <aside id="app-drawer" class="app-drawer" aria-label="SafeRoute menu" hidden>
     <div class="drawer-head">
       <div>
         <strong>SafeRoute Menu</strong>
-        <div class="note">Controls &amp; Region Switcher</div>
+        <div class="note">Region, Alerts &amp; Preferences</div>
       </div>
       <button type="button" id="drawer-close-btn" class="ghost loc-mini-btn" aria-label="Close menu">✕</button>
     </div>
 
+    <!-- 1. Region Switcher -->
     <div class="drawer-section">
-      <div class="drawer-label">Active Region (Expansion Mode)</div>
+      <div class="drawer-label">Active Region</div>
       <button type="button" class="city-switch-card active" data-city-switch="raichur">
         <div class="csc-top">
           <strong>IIIT Raichur &amp; Raichur City</strong>
-          <span class="rc-badge fast">Expansion Beta</span>
+          <span class="rc-badge fast">Beta</span>
         </div>
-        <small class="note">Phase 1 rollout · Live GPS, Weather, News, SOS &amp; Limited-Data Safety Protocols</small>
+        <small class="note">Campus, Station, Bus Stand, RIMS &amp; Main City</small>
       </button>
       <button type="button" class="city-switch-card" data-city-switch="bengaluru">
         <div class="csc-top">
           <strong>Bengaluru (Indiranagar–Domlur)</strong>
           <span class="rc-badge rec">Full Pilot</span>
         </div>
-        <small class="note">803 pre-mapped streetlights, hospitals, police stations &amp; hazard segments</small>
+        <small class="note">803 mapped streetlights, hospitals &amp; hazards</small>
       </button>
+      <div id="city-phase-banner" class="drawer-city-note">
+        <span id="city-phase-text"><strong>IIIT Raichur · Beta:</strong> Local safety data growing.</span>
+        <button type="button" id="quick-switch-city-btn" class="city-phase-link">Switch to Bengaluru</button>
+      </div>
     </div>
 
+    <!-- 2. Live Weather & Road Safety News (Clean Collapsible Drawer Cards) -->
+    <div class="drawer-section">
+      <div class="drawer-label">Live Road &amp; Weather Alerts</div>
+
+      <section id="weather-info" class="drawer-card" aria-live="polite">
+        <details class="drawer-fold">
+          <summary class="fold-summary">
+            <span>Weather &amp; Flood Advisory</span>
+            <span id="weather-badge" class="badge">Loading...</span>
+          </summary>
+          <div class="drawer-fold-body">
+            <p id="weather-headline" class="weather-headline"></p>
+            <p id="weather-metrics" class="weather-metrics"></p>
+            <p id="weather-advisory" class="weather-advisory"></p>
+            <p id="weather-source" class="note"></p>
+          </div>
+        </details>
+      </section>
+
+      <section id="news-info" class="drawer-card">
+        <details class="drawer-fold">
+          <summary class="fold-summary">
+            <span>Road Safety &amp; Construction News</span>
+            <span id="news-scope" class="note">Raichur</span>
+          </summary>
+          <div class="drawer-fold-body">
+            <p id="news-status" class="note">Loading relevant road &amp; safety alerts...</p>
+            <ul id="news-list" class="news-list"></ul>
+            <p id="news-disclaimer" class="note"></p>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <!-- 3. Route Preferences & Detailed Comparison Table -->
+    <div class="drawer-section">
+      <div class="drawer-label">Route Tuning &amp; Details</div>
+      <details class="drawer-fold drawer-card">
+        <summary class="fold-summary">
+          <span>Safety vs. Speed Preference</span>
+          <span id="weight-readout" class="note">α=0.30 · β=0.70</span>
+        </summary>
+        <div class="drawer-fold-body">
+          <div class="pref-slider-box" style="margin:0;padding:8px 0;background:none;border:none;">
+            <label for="safety-weight-slider" class="note">Adjust route ranking balance</label>
+            <input id="safety-weight-slider" type="range" min="0" max="100" step="10" value="70">
+            <div class="pref-slider-ticks">
+              <span>Fastest</span>
+              <span>Balanced</span>
+              <span>Safest</span>
+            </div>
+          </div>
+          <div id="comparison-table-wrap" class="comp-table-wrap" hidden>
+            <table class="comp-table" aria-label="Route comparison table">
+              <thead id="comparison-table-head"></thead>
+              <tbody id="comparison-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- 4. Emergency SOS -->
     <div class="drawer-section">
       <div class="drawer-label">Emergency Help</div>
       <button type="button" id="drawer-sos-btn" class="drawer-item-btn danger-ghost">Open Emergency SOS Panel</button>
     </div>
 
+    <!-- 5. Map & App Settings -->
     <div class="drawer-section">
       <div class="drawer-label">Map &amp; App Settings</div>
       <div class="drawer-status-row">
@@ -110,18 +179,19 @@
     </div>
   </aside>
 
-  <!-- Dual Adaptive Layout:
-       Desktop (>860px): Classic 2-column (450px scrollable sidebar left + full map right)
-       Mobile  (<=860px): App-style 4-tab view (Home / Safety / Report / Saved) with bottom nav bar -->
+  <!-- Lean 3-Tab Layout (Same Clean Experience on Desktop & Mobile: Home | Reports | Profile) -->
   <main class="layout">
     <aside class="side">
-      <!-- MOBILE/DESKTOP HOME BLOCK: Search + Saved Recent Routes + Selected Route Summary -->
+      <!-- Desktop 3-Tab Segmented Bar (Hidden on Mobile where Bottom Bar takes over) -->
+      <nav class="desktop-tab-bar" aria-label="Main sections">
+        <button type="button" class="dt-btn active" data-m-tab-btn="home">Home</button>
+        <button type="button" class="dt-btn" data-m-tab-btn="report">Reports</button>
+        <button type="button" class="dt-btn" data-m-tab-btn="profile">Profile</button>
+      </nav>
+
+      <!-- TAB 1: HOME (Search + Safest Route ONLY — Zero Clutter!) -->
       <div class="m-group" data-m-tab="home">
-        <div id="city-phase-banner" class="city-phase-banner">
-          <span id="city-phase-text"><strong>IIIT Raichur · Expansion Beta:</strong> Safety protocols active while local street data grows.</span>
-          <button type="button" id="quick-switch-city-btn" class="city-phase-link">Switch to Bengaluru</button>
-        </div>
-        <form id="search-form" class="search-box" novalidate>
+        <form id="search-form" class="search-box lean-search" novalidate>
           <div class="field">
             <label for="origin-input">From</label>
             <div class="row">
@@ -130,12 +200,13 @@
             </div>
             <ul id="origin-options" class="options" hidden></ul>
             <div class="row location-row">
-              <button type="button" class="ghost" id="fetch-location-btn">Fetch my location</button>
+              <button type="button" class="ghost" id="fetch-location-btn">Use my GPS location</button>
               <button type="button" class="ghost loc-mini-btn" id="recenter-btn" hidden>Recenter</button>
               <button type="button" class="ghost loc-mini-btn danger-ghost" id="stop-tracking-btn" hidden>Stop GPS</button>
             </div>
             <p id="location-status" class="note" role="status" aria-live="polite"></p>
           </div>
+
           <div class="field">
             <label for="destination-input">To</label>
             <div class="row">
@@ -143,7 +214,7 @@
               <button type="button" class="ghost" data-search="destination">Search</button>
             </div>
             <ul id="destination-options" class="options" hidden></ul>
-            <div class="quick-dest-row" aria-label="Quick Raichur destinations">
+            <div class="quick-dest-row" aria-label="Quick destinations">
               <button type="button" class="quick-dest-chip" data-qdest="Raichur Central Bus Stand (KSRTC)" data-lat="16.2048" data-lon="77.3556">Bus Stand</button>
               <button type="button" class="quick-dest-chip" data-qdest="Raichur Junction Railway Station (RC)" data-lat="16.19361" data-lon="77.33944">Railway Station</button>
               <button type="button" class="quick-dest-chip" data-qdest="Raichur Main City (Gunj Circle)" data-lat="16.2078" data-lon="77.3474">Main City</button>
@@ -151,42 +222,36 @@
               <button type="button" class="quick-dest-chip" data-qdest="IIIT Raichur Campus (Wadavatti)" data-lat="16.19635" data-lon="77.44125">IIIT Campus</button>
             </div>
           </div>
+
           <div class="row actions">
-            <button type="submit" id="find-btn" disabled>Find Safest &amp; Shortest Routes</button>
+            <button type="submit" id="find-btn" disabled>Find Safest Route</button>
             <button type="button" id="reset-btn" class="ghost">Clear</button>
           </div>
         </form>
 
         <p id="status" role="status" aria-live="polite"></p>
 
-        <!-- Saved / Previously Searched Routes (Works Offline!) -->
-        <section id="recent-routes-panel" class="recent-panel" hidden>
+        <!-- SAFEST / SELECTED ROUTE HERO CARD -->
+        <section id="route-info" class="lean-route-hero" hidden>
           <div class="panel-header">
-            <h2>Saved &amp; Recent Routes</h2>
-            <span class="note">Works Offline</span>
-          </div>
-          <div id="recent-routes-list" class="recent-chips"></div>
-        </section>
-
-        <!-- Selected Route Card (With Google Maps-Style Live Path Tracking) -->
-        <section id="route-info" hidden>
-          <div class="panel-header">
-            <span id="route-badge-pill" class="rc-badge rec">Recommended Route</span>
-            <span id="route-score-pill" class="score-pill">Safety Score --/100</span>
+            <span id="route-badge-pill" class="rc-badge rec">Safest Route</span>
+            <span id="route-score-pill" class="score-pill">Safety --/100</span>
           </div>
           <h2 id="route-selected-title">Selected Route</h2>
           <p id="route-names" class="note"></p>
           <p class="figures"><strong id="route-distance"></strong> <span id="route-time"></span></p>
+
           <div class="route-color-key" aria-label="Route color meaning">
             <span><i class="rck-dot safe"></i>Safe</span>
             <span><i class="rck-dot mod"></i>Moderate</span>
             <span><i class="rck-dot risk"></i>Risk</span>
             <span><i class="rck-dot lim"></i>Limited Data</span>
           </div>
+
           <p id="severe-segment-alert" class="severe-alert" hidden></p>
           <div id="safety-protocol-disclaimer" class="protocol-disclaimer" hidden></div>
 
-          <!-- Live Walking Navigation Banner (appears when GPS tracking is active) -->
+          <!-- Live Walking Navigation Banner (appears only when GPS tracking is active) -->
           <div id="live-nav-banner" class="live-nav-banner" hidden>
             <div class="live-nav-top">
               <span id="live-nav-state" class="live-nav-pill on-route">On Route</span>
@@ -199,248 +264,212 @@
           <div class="row route-nav-actions">
             <button type="button" id="start-walk-btn" class="walk-nav-btn">Start Live Path Tracking</button>
           </div>
-          <button type="button" class="mobile-cta-btn" data-m-jump="safety">View Route Comparison &amp; Safety Details →</button>
-        </section>
 
-        <!-- Turn-by-Turn Offline Directions Chart with Landmarks -->
-        <section id="directions-panel" class="directions-panel" hidden>
-          <details class="mobile-fold" open>
-            <summary class="fold-summary">
-              <span>Turn-by-Turn Directions</span>
-              <span class="score-pill">Offline</span>
+          <!-- Expandable 1: Switch / Compare All Routes (Collapsed by default so Home stays clean) -->
+          <details id="all-routes-fold" class="lean-fold">
+            <summary class="lean-fold-summary">
+              <span>Change Route / All Routes</span>
+              <span id="compare-mode-pill" class="note">Tap to switch</span>
             </summary>
-            <p class="note" style="margin-top:6px;">Follow these steps and nearby landmarks even offline.</p>
-            <ol id="directions-list" class="directions-list"></ol>
+            <div id="route-comparison" class="lean-fold-content" hidden>
+              <h2 id="comparison-heading" class="sr-only">Routes Found</h2>
+              <p id="comparison-summary" class="comparison-summary"></p>
+
+              <div id="quick-picks" class="quick-picks" hidden>
+                <button type="button" id="pick-safest-btn" class="quick-pick safest">
+                  <span class="qp-label">Safest</span>
+                  <strong id="qp-safest-main">Route 1</strong>
+                  <span id="qp-safest-sub" class="qp-sub"></span>
+                </button>
+                <button type="button" id="pick-shortest-btn" class="quick-pick shortest">
+                  <span class="qp-label">Shortest</span>
+                  <strong id="qp-shortest-main">Route 2</strong>
+                  <span id="qp-shortest-sub" class="qp-sub"></span>
+                </button>
+              </div>
+
+              <div id="route-cards" class="route-cards"></div>
+            </div>
+          </details>
+
+          <!-- Expandable 2: Why This Route? + Turn-by-Turn Directions (Collapsed by default) -->
+          <details id="why-route-fold" class="lean-fold">
+            <summary class="lean-fold-summary">
+              <span>Why this route? &amp; Directions</span>
+              <span class="note">Safety proof</span>
+            </summary>
+            <div class="lean-fold-content">
+              <div id="safety-info" class="lean-subblock" hidden>
+                <h3 id="safety-title"></h3>
+                <p id="safety-body"></p>
+                <ul id="safety-counts"></ul>
+                <p id="safety-severity"></p>
+                <p id="safety-verification" class="note"></p>
+                <p id="safety-note" class="note"></p>
+              </div>
+
+              <div id="infra-safety-info" class="lean-subblock" hidden>
+                <h3>Infrastructure &amp; Emergency Support</h3>
+                <p id="infra-safety-score"></p>
+                <ul id="infra-facilities" class="infra-facilities"></ul>
+                <ul id="infra-safety-advisories"></ul>
+              </div>
+
+              <div id="directions-panel" class="lean-subblock" hidden>
+                <h3>Turn-by-Turn Directions (Offline)</h3>
+                <ol id="directions-list" class="directions-list"></ol>
+              </div>
+            </div>
           </details>
         </section>
       </div>
 
-      <!-- SAFETY & COMPARISON BLOCK (Desktop: directly below; Mobile: "Safety" tab) -->
-      <div class="m-group" data-m-tab="safety">
-        <section id="route-comparison" hidden>
-          <div class="panel-header">
-            <h2 id="comparison-heading">Routes Found</h2>
-            <span id="compare-mode-pill" class="note">Night Mode</span>
-          </div>
-          <p id="comparison-summary" class="comparison-summary"></p>
-
-          <!-- Multi-Objective Preference Slider: Score(R) = alpha*T(R) + beta*S(R) -->
-          <div class="pref-slider-box">
-            <div class="pref-slider-head">
-              <label for="safety-weight-slider">Preference: Time (α) vs Safety (β)</label>
-              <span id="weight-readout" class="note">α=0.30 · β=0.70</span>
-            </div>
-            <input id="safety-weight-slider" type="range" min="0" max="100" step="10" value="70">
-            <div class="pref-slider-ticks">
-              <span>Fastest</span>
-              <span>Balanced</span>
-              <span>Safest</span>
-            </div>
-          </div>
-
-          <!-- Safest vs Shortest Quick-Picks -->
-          <div id="quick-picks" class="quick-picks" hidden>
-            <button type="button" id="pick-safest-btn" class="quick-pick safest">
-              <span class="qp-label">Safest Recommended</span>
-              <strong id="qp-safest-main">Route 1</strong>
-              <span id="qp-safest-sub" class="qp-sub"></span>
-            </button>
-            <button type="button" id="pick-shortest-btn" class="quick-pick shortest">
-              <span class="qp-label">Shortest Option</span>
-              <strong id="qp-shortest-main">Route 2</strong>
-              <span id="qp-shortest-sub" class="qp-sub"></span>
-            </button>
-          </div>
-
-          <!-- Side-by-Side Comparison Table -->
-          <div id="comparison-table-wrap" class="comp-table-wrap" hidden>
-            <table class="comp-table" aria-label="Route comparison table">
-              <thead id="comparison-table-head"></thead>
-              <tbody id="comparison-table-body"></tbody>
-            </table>
-          </div>
-
-          <p class="routes-list-label">All available routes (tap any route to inspect on map):</p>
-          <div id="route-cards" class="route-cards"></div>
-        </section>
-
-        <section id="safety-info" hidden>
-          <h2 id="safety-title"></h2>
-          <p id="safety-body"></p>
-          <ul id="safety-counts"></ul>
-          <p id="safety-severity"></p>
-          <p id="safety-verification" class="note"></p>
-          <p id="safety-note" class="note"></p>
-        </section>
-
-        <section id="infra-safety-info" hidden>
-          <h2>Infrastructure &amp; Emergency Support</h2>
-          <p id="infra-safety-score"></p>
-          <div class="safety-legend" aria-label="Segment score legend">
-            <span><i class="swatch" style="background:#16a34a"></i>Safe (80+)</span>
-            <span><i class="swatch" style="background:#eab308"></i>Moderate (60–79)</span>
-            <span><i class="swatch" style="background:#f97316"></i>Caution (40–59)</span>
-            <span><i class="swatch" style="background:#dc2626"></i>High Risk (&lt;40)</span>
-          </div>
-          <ul id="infra-facilities" class="infra-facilities"></ul>
-          <ul id="infra-safety-advisories"></ul>
-        </section>
-
-        <!-- Live Weather & Rainfall/Flood Advisory -->
-        <section id="weather-info" class="weather-panel" aria-live="polite">
-          <details class="mobile-fold" open>
-            <summary class="fold-summary">
-              <span>Weather &amp; Flood Advisory</span>
-              <span id="weather-badge" class="badge">Loading...</span>
-            </summary>
-            <p id="weather-headline" class="weather-headline" style="margin-top:8px;"></p>
-            <p id="weather-metrics" class="weather-metrics"></p>
-            <p id="weather-advisory" class="weather-advisory"></p>
-            <p id="weather-source" class="note"></p>
-          </details>
-        </section>
-
-        <!-- Live Local Road & Accident News -->
-        <section id="news-info" class="news-panel">
-          <details class="mobile-fold" open>
-            <summary class="fold-summary">
-              <span>Road Safety, Construction &amp; Drainage Alerts</span>
-              <span id="news-scope" class="note">Raichur</span>
-            </summary>
-            <p id="news-status" class="note" style="margin-top:8px;">Loading relevant road &amp; safety alerts...</p>
-            <ul id="news-list" class="news-list"></ul>
-            <p id="news-disclaimer" class="note"></p>
-          </details>
-        </section>
-      </div>
-
-      <!-- REPORT AN ISSUE BLOCK (Desktop: bottom of sidebar; Mobile: "Report" tab with mockup tile grid) -->
+      <!-- TAB 2: REPORTS (Middle Tab — Clean Toggle: See Reports | + Add Report) -->
       <div class="m-group" data-m-tab="report">
-        <section id="report-section">
-          <h2>Report an Issue</h2>
-          <p class="note">Help fellow walkers stay safe. Add a photo or pin the location — if your live GPS passed nearby recently, it is automatically GPS-verified.</p>
+        <section id="report-section" class="lean-reports-section">
+          <div class="report-subtabs" role="tablist" aria-label="Community reports view">
+            <button type="button" class="rs-btn active" data-report-view-btn="list" role="tab" aria-selected="true">See Reports</button>
+            <button type="button" class="rs-btn" data-report-view-btn="add" role="tab" aria-selected="false">+ Add Report</button>
+          </div>
 
-          <form id="report-form" novalidate>
-            <!-- Mockup-style Tappable Category Tile Grid -->
-            <div class="cat-tile-grid" id="cat-tile-grid" role="group" aria-label="Quick issue category selector">
-              <button type="button" class="cat-tile" data-cat="pothole">Pothole</button>
-              <button type="button" class="cat-tile" data-cat="road_damage">Road Damage</button>
-              <button type="button" class="cat-tile" data-cat="waterlogging">Waterlogging</button>
-              <button type="button" class="cat-tile" data-cat="construction">Construction</button>
-              <button type="button" class="cat-tile" data-cat="road_blockage">Road Blockage</button>
-              <button type="button" class="cat-tile" data-cat="poor_lighting">Streetlight Issue</button>
-              <button type="button" class="cat-tile" data-cat="unsafe_traffic">Unsafe Traffic</button>
-              <button type="button" class="cat-tile" data-cat="harassment">Harassment</button>
-              <button type="button" class="cat-tile" data-cat="other">Other</button>
+          <!-- View 1: See Community Reports -->
+          <div class="reports-list-wrap" data-report-panel="list">
+            <div class="panel-header" style="margin-bottom:8px;">
+              <h2>Community Reports</h2>
+              <button type="button" class="ghost loc-mini-btn" data-report-view-btn="add">+ New</button>
             </div>
-
-            <div>
-              <label for="report-category">Category</label>
-              <select id="report-category" required>
-                <option value="">Select a category</option>
-                <option value="pothole">Pothole</option>
-                <option value="road_damage">Road Damage</option>
-                <option value="waterlogging">Waterlogging</option>
-                <option value="road_blockage">Road Blockage / Closure</option>
-                <option value="construction">Construction</option>
-                <option value="poor_lighting">Poor Lighting / Streetlight Issue</option>
-                <option value="unsafe_traffic">Unsafe Traffic / Intersection</option>
-                <option value="isolated_area">Isolated Area</option>
-                <option value="harassment">Harassment</option>
-                <option value="theft">Theft</option>
-                <option value="other">Other Local Road Concern</option>
-              </select>
-              <small id="category-error"></small>
-            </div>
-
-            <div>
-              <label for="report-description">Description</label>
-              <textarea
-                id="report-description"
-                maxlength="500"
-                rows="3"
-                placeholder="Describe the road hazard or safety concern..."
-                required
-              ></textarea>
-              <small id="description-counter">0/500</small>
-              <small id="description-error"></small>
-            </div>
-
-            <div>
-              <label for="report-severity">Severity</label>
-              <select id="report-severity" required>
-                <option value="">Select severity</option>
-                <option value="1">1 (Low)</option>
-                <option value="2">2</option>
-                <option value="3">3 (Medium)</option>
-                <option value="4">4</option>
-                <option value="5">5 (High)</option>
-              </select>
-              <small id="severity-error"></small>
-            </div>
-
-            <fieldset>
-              <legend>Location</legend>
-              <div class="coord-pair">
-                <div>
-                  <label for="report-lat">Latitude</label>
-                  <input type="number" id="report-lat" step="any" placeholder="16.1942" required>
-                  <small id="latitude-error"></small>
-                </div>
-                <div>
-                  <label for="report-lng">Longitude</label>
-                  <input type="number" id="report-lng" step="any" placeholder="77.4401" required>
-                  <small id="longitude-error"></small>
-                </div>
-              </div>
-              <button type="button" id="report-pick-btn">Pick location on map</button>
-            </fieldset>
-
-            <div class="field">
-              <label for="report-photo">Verification Photo (optional — manhole, broken light, pothole)</label>
-              <input type="file" id="report-photo" accept="image/*" capture="environment">
-              <div id="report-photo-preview-wrap" class="photo-preview-wrap" hidden>
-                <img id="report-photo-preview" class="report-thumb" alt="Selected verification preview">
-                <button type="button" id="report-photo-clear" class="ghost loc-mini-btn danger-ghost">Remove Photo</button>
-              </div>
-            </div>
-
-            <div class="field anon-toggle-box">
-              <label for="report-author-name">Your Name (optional)</label>
-              <input type="text" id="report-author-name" maxlength="50" placeholder="Leave blank or tick anonymous">
-              <label class="anon-label" style="margin-top:6px;">
-                <input type="checkbox" id="report-anonymous">
-                <span>Post anonymously</span>
-              </label>
-            </div>
-
-            <button type="submit" id="report-submit">Submit Report</button>
-            <p id="report-message" aria-live="polite"></p>
-          </form>
-
-          <div class="reports-list-wrap">
-            <h3>Recent Community Reports</h3>
             <div id="reports-list">Loading community reports...</div>
           </div>
+
+          <!-- View 2: Add New Report -->
+          <div data-report-panel="add">
+            <h2 style="margin-bottom:4px;">Report a Road Hazard</h2>
+            <p class="note" style="margin-bottom:10px;">Tap a hazard type, pin it on the map, and help walkers stay safe.</p>
+
+            <form id="report-form" novalidate>
+              <div class="cat-tile-grid" id="cat-tile-grid" role="group" aria-label="Quick issue category selector">
+                <button type="button" class="cat-tile" data-cat="pothole">Pothole</button>
+                <button type="button" class="cat-tile" data-cat="road_damage">Road Damage</button>
+                <button type="button" class="cat-tile" data-cat="waterlogging">Waterlogging</button>
+                <button type="button" class="cat-tile" data-cat="construction">Construction</button>
+                <button type="button" class="cat-tile" data-cat="road_blockage">Road Blockage</button>
+                <button type="button" class="cat-tile" data-cat="poor_lighting">Streetlight</button>
+                <button type="button" class="cat-tile" data-cat="unsafe_traffic">Unsafe Traffic</button>
+                <button type="button" class="cat-tile" data-cat="harassment">Harassment</button>
+                <button type="button" class="cat-tile" data-cat="other">Other</button>
+              </div>
+
+              <div>
+                <label for="report-category">Category</label>
+                <select id="report-category" required>
+                  <option value="">Select a category</option>
+                  <option value="pothole">Pothole</option>
+                  <option value="road_damage">Road Damage</option>
+                  <option value="waterlogging">Waterlogging</option>
+                  <option value="road_blockage">Road Blockage / Closure</option>
+                  <option value="construction">Construction</option>
+                  <option value="poor_lighting">Poor Lighting / Streetlight Issue</option>
+                  <option value="unsafe_traffic">Unsafe Traffic / Intersection</option>
+                  <option value="isolated_area">Isolated Area</option>
+                  <option value="harassment">Harassment</option>
+                  <option value="theft">Theft</option>
+                  <option value="other">Other Local Road Concern</option>
+                </select>
+                <small id="category-error"></small>
+              </div>
+
+              <div>
+                <label for="report-description">Description</label>
+                <textarea id="report-description" maxlength="500" rows="3" placeholder="Briefly describe the hazard..." required></textarea>
+                <small id="description-counter">0/500</small>
+                <small id="description-error"></small>
+              </div>
+
+              <div>
+                <label for="report-severity">Severity</label>
+                <select id="report-severity" required>
+                  <option value="">Select severity</option>
+                  <option value="1">1 (Low)</option>
+                  <option value="2">2</option>
+                  <option value="3">3 (Medium)</option>
+                  <option value="4">4</option>
+                  <option value="5">5 (High)</option>
+                </select>
+                <small id="severity-error"></small>
+              </div>
+
+              <fieldset>
+                <legend>Location</legend>
+                <div class="coord-pair">
+                  <div>
+                    <label for="report-lat">Latitude</label>
+                    <input type="number" id="report-lat" step="any" placeholder="16.1942" required>
+                    <small id="latitude-error"></small>
+                  </div>
+                  <div>
+                    <label for="report-lng">Longitude</label>
+                    <input type="number" id="report-lng" step="any" placeholder="77.4401" required>
+                    <small id="longitude-error"></small>
+                  </div>
+                </div>
+                <button type="button" id="report-pick-btn">Pick location on map</button>
+              </fieldset>
+
+              <div class="field">
+                <label for="report-photo">Verification Photo (optional)</label>
+                <input type="file" id="report-photo" accept="image/*" capture="environment">
+                <div id="report-photo-preview-wrap" class="photo-preview-wrap" hidden>
+                  <img id="report-photo-preview" class="report-thumb" alt="Selected verification preview">
+                  <button type="button" id="report-photo-clear" class="ghost loc-mini-btn danger-ghost">Remove Photo</button>
+                </div>
+              </div>
+
+              <div class="field anon-toggle-box">
+                <label for="report-author-name">Your Name (optional)</label>
+                <input type="text" id="report-author-name" maxlength="50" placeholder="Leave blank or tick anonymous">
+                <label class="anon-label" style="margin-top:6px;">
+                  <input type="checkbox" id="report-anonymous">
+                  <span>Post anonymously</span>
+                </label>
+              </div>
+
+              <button type="submit" id="report-submit">Submit Report</button>
+              <p id="report-message" aria-live="polite"></p>
+            </form>
+          </div>
         </section>
       </div>
 
-      <!-- MOBILE-ONLY PROFILE / SAVED OFFLINE TAB -->
-      <div class="m-group mobile-only-group" data-m-tab="profile">
+      <!-- TAB 3: PROFILE (Saved Offline Routes, SOS & App Info) -->
+      <div class="m-group" data-m-tab="profile">
         <section class="profile-card">
-          <h2>Offline Route Storage</h2>
-          <p class="note">Your active route and up to 8 previous searches are saved automatically on this device so you never lose your way if internet drops.</p>
+          <h2>Saved &amp; Offline Routes</h2>
+          <p class="note">Your active route and up to 8 recent searches stay saved on this device — even without internet.</p>
+          <div id="profile-saved-list" class="recent-chips" style="margin-top:10px;">
+            <p class="note">Search any route on Home to save it automatically.</p>
+          </div>
         </section>
 
-        <section>
-          <h2>Saved Offline Routes</h2>
-          <div id="profile-saved-list" class="recent-chips">
-            <p class="note">Search any route on the Home tab to save it automatically for offline use.</p>
+        <section id="recent-routes-panel" class="recent-panel" hidden>
+          <div class="panel-header">
+            <h3>Quick Reload</h3>
+            <span class="note">Offline Ready</span>
+          </div>
+          <div id="recent-routes-list" class="recent-chips"></div>
+        </section>
+
+        <section class="profile-card">
+          <h2>Emergency &amp; Tools</h2>
+          <p class="note" style="margin-bottom:10px;">Manage emergency contacts or open the menu (☰) for Weather, Road Alerts, and City Switcher.</p>
+          <div class="row">
+            <button type="button" id="profile-sos-btn" class="walk-nav-btn" style="background:#dc2626;">Open Emergency SOS</button>
+            <button type="button" id="profile-menu-btn" class="ghost">Open Menu (☰)</button>
           </div>
         </section>
       </div>
     </aside>
 
+    <!-- Interactive 3D & Satellite Map Stage -->
     <div class="map-stage">
       <div id="map" role="application" aria-label="Interactive 3D and Satellite route map"></div>
       <div class="map-hud" role="toolbar" aria-label="Map view controls">
@@ -450,8 +479,9 @@
         </div>
         <div class="map-hud-seg" role="group" aria-label="Map layer type">
           <button type="button" id="map-btn-street" class="hud-btn" aria-pressed="false" title="Standard 3D Street Map">Map</button>
-          <button type="button" id="map-btn-sat" class="hud-btn active" aria-pressed="true" title="Real 3D Satellite View with Buildings & Terrain">Satellite</button>
+          <button type="button" id="map-btn-sat" class="hud-btn active" aria-pressed="true" title="Real 3D Satellite View with Buildings &amp; Terrain">Satellite</button>
         </div>
+        <button type="button" id="map-btn-real3d" class="hud-real3d-btn" hidden title="Launch Google Photorealistic 3D Walk Simulation">🌍 Real 3D</button>
         <button type="button" id="map-btn-sim" class="hud-sim-btn" hidden title="Simulate walking along this route in 3D">▶ 3D Walk</button>
         <div class="map-hud-stack">
           <button type="button" id="map-btn-rotate" class="hud-icon-btn" title="Rotate 3D view 45°" aria-label="Rotate 3D view">⟳</button>
@@ -470,23 +500,19 @@
     </div>
   </main>
 
-  <!-- Mobile-Only 4-Tab Bottom Navigation Bar (Matches Mockup: Home | Safety | Report | Profile) -->
-  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+  <!-- Clean 3-Tab Mobile Bottom Navigation Bar: Home | Reports | Profile -->
+  <nav class="mobile-bottom-nav three-tabs" aria-label="Mobile navigation">
     <button type="button" class="mb-btn active" data-m-tab-btn="home">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
       <span>Home</span>
     </button>
-    <button type="button" class="mb-btn" data-m-tab-btn="safety">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-4.5 7-11V5l-7-3-7 3v6c0 6.5 7 11 7 11z"/></svg>
-      <span>Safety</span>
-    </button>
     <button type="button" class="mb-btn" data-m-tab-btn="report">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9L1.8 18.4A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-      <span>Report</span>
+      <span>Reports</span>
     </button>
     <button type="button" class="mb-btn" data-m-tab-btn="profile">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
-      <span>Saved</span>
+      <span>Profile</span>
     </button>
   </nav>
 
@@ -527,9 +553,53 @@
     </div>
   </div>
 
+  <!-- Full-Screen Google Photorealistic 3D Route Simulation Modal (CesiumJS) -->
+  <div id="real3d-modal" class="real3d-modal" hidden role="dialog" aria-modal="true" aria-label="Real Photorealistic 3D Walk Simulation">
+    <div id="real3d-canvas" class="real3d-canvas"></div>
+    <div class="real3d-topbar">
+      <div class="real3d-title-wrap">
+        <strong id="real3d-route-title">Real 3D Walk Simulation</strong>
+        <span id="real3d-status" class="real3d-status"></span>
+      </div>
+      <div class="real3d-top-actions">
+        <button type="button" id="real3d-change-key" class="real3d-btn-ghost" title="Change Cesium ion / Google 3D Token">Key</button>
+        <button type="button" id="real3d-close" class="real3d-btn-close">✕ Exit Real 3D</button>
+      </div>
+    </div>
+
+    <div id="real3d-setup" class="real3d-setup" hidden>
+      <div class="real3d-setup-card">
+        <h3>Enable Google Photorealistic 3D World</h3>
+        <p class="real3d-setup-desc">
+          Stream real Google Earth 3D buildings, trees, flyovers &amp; streets right along your SafeRoute path.
+          Get a <strong>100% free token (no credit card)</strong> in 30 seconds:
+        </p>
+        <ol class="real3d-steps">
+          <li>Open <a href="https://ion.cesium.com/tokens" target="_blank" rel="noopener noreferrer">ion.cesium.com/tokens</a> and sign in with Google/GitHub (Free Community tier = 1,000 Google 3D sessions/month).</li>
+          <li>In Cesium ion <em>Asset Depot</em>, click <strong>Google Photorealistic 3D Tiles</strong> → Add to My Assets.</li>
+          <li>Copy your default Access Token and paste it below (or add <code>CESIUM_ION_TOKEN</code> in Render Environment Variables).</li>
+        </ol>
+        <form id="real3d-token-form" class="real3d-token-form">
+          <input type="text" id="real3d-token-input" placeholder="Paste Cesium ion Access Token (or Google Maps API Key)..." autocomplete="off" required>
+          <button type="submit" class="real3d-launch-btn">Launch Real 3D Simulation</button>
+        </form>
+        <p id="real3d-setup-error" class="real3d-setup-error" hidden></p>
+      </div>
+    </div>
+
+    <div id="real3d-controls" class="real3d-controls" hidden>
+      <span class="sim-label">Walk <strong id="real3d-progress">0%</strong></span>
+      <button type="button" id="real3d-pause" class="sim-ctrl-btn">⏸ Pause</button>
+      <button type="button" id="real3d-speed" class="sim-ctrl-btn">1x</button>
+      <button type="button" id="real3d-viewmode" class="sim-ctrl-btn">Street View</button>
+      <button type="button" id="real3d-follow" class="sim-ctrl-btn active">Follow</button>
+    </div>
+  </div>
+
   <script src="js/authEmergency.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/location.js"></script>
+  <script src="js/real3d.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
