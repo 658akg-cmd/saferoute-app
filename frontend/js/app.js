@@ -40,6 +40,27 @@
     btn.addEventListener("click", () => setMobileTab(btn.dataset.mJump));
   });
 
+  // --- Reports Tab Sub-View Switcher (See Reports | + Add Report) ---
+  function setReportView(view) {
+    const next = view === "add" ? "add" : "list";
+    document.body.setAttribute("data-report-view", next);
+    document.querySelectorAll(".report-subtabs [data-report-view-btn]").forEach((btn) => {
+      const active = btn.dataset.reportViewBtn === next;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
+  document.querySelectorAll("[data-report-view-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => setReportView(btn.dataset.reportViewBtn));
+  });
+  setReportView("list");
+
+  // --- Profile Quick Actions (SOS & Menu Drawer) ---
+  const profSos = $("profile-sos-btn");
+  if (profSos) profSos.addEventListener("click", () => { if ($("sos-open-btn")) $("sos-open-btn").click(); });
+  const profMenu = $("profile-menu-btn");
+  if (profMenu) profMenu.addEventListener("click", () => { if ($("drawer-open-btn")) $("drawer-open-btn").click(); });
+
   // --- Online / Offline Status & Banner ---
   function updateNetworkUI(customMessage) {
     const online = Offline ? Offline.isOnline() : true;
