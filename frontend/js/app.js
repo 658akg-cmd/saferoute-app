@@ -28,8 +28,13 @@
     document.querySelectorAll("[data-m-tab-btn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mTabBtn === tab);
     });
+    const layoutEl = document.querySelector("main.layout");
+    if (layoutEl) layoutEl.scrollTop = 0;
+    const sideEl = document.querySelector("aside.side");
+    if (sideEl) sideEl.scrollTop = 0;
+    window.scrollTo(0, 0);
     if ((tab === "home" || tab === "report") && window.SafeRouteMap && window.SafeRouteMap.refreshSize) {
-      window.SafeRouteMap.refreshSize();
+      setTimeout(() => window.SafeRouteMap.refreshSize(), 80);
     }
   }
 
@@ -856,7 +861,7 @@
   function renderWeather(w) {
     const panel = $("weather-info");
     if (!panel) return;
-    panel.className = "weather-panel level-" + (w.alertLevel || "normal");
+    panel.className = "drawer-card weather-panel level-" + (w.alertLevel || "normal");
     $("weather-badge").textContent = w.condition || "Live";
     $("weather-headline").textContent = w.headline || "";
     const parts = [];
@@ -869,18 +874,83 @@
     $("weather-source").textContent = "Live data from " + (w.source || "Open-Meteo") + ".";
   }
 
+  let lastWeatherCoords = null;
+
+  async function fetchWeatherDirectFallback(lat, lon) {
+    const url =
+      "https://api.open-meteo.com/v1/forecast?latitude=" +
+      encodeURIComponent(lat) +
+      "&longitude=" +
+      encodeURIComponent(lon) +
+      "&current=temperature_2m,precipitation,weather_code,wind_speed_10m&hourly=precipitation&forecast_days=1&timezone=auto";
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error("Direct Open-Meteo failed");
+    const j = await resp.json();
+    const cur = j.current || {};
+    const code = Number(cur.weather_code || 0);
+    const rain = Number(cur.precipitation || 0);
+    const hourlyRain = (j.hourly && Array.isArray(j.hourly.precipitation)) ? j.hourly.precipitation.slice(0, 6) : [];
+    const next6h = Math.round(hourlyRain.reduce((a, b) => a + Number(b || 0), 0) * 10) / 10;
+    const isSevere = [65, 82, 95, 96, 99].includes(code) || rain >= 10 || next6h >= 30;
+    const isRain = [51, 53, 55, 61, 63, 80, 81].includes(code) || rain >= 2 || next6h >= 10;
+    const condMap = {
+      0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+      45: "Fog", 48: "Dense fog", 51: "Light drizzle", 53: "Moderate drizzle",
+      61: "Light rain", 63: "Moderate rain", 65: "Heavy rain",
+      80: "Rain showers", 81: "Moderate showers", 82: "Heavy showers", 95: "Thunderstorm",
+    };
+    return {
+      condition: condMap[code] || (isRain ? "Rain" : "Clear"),
+      temperatureC: cur.temperature_2m !== undefined ? Math.round(Number(cur.temperature_2m) * 10) / 10 : null,
+      precipitationMm: rain,
+      next6hRainMm: next6h,
+      windKmh: cur.wind_speed_10m !== undefined ? Math.round(Number(cur.wind_speed_10m)) : undefined,
+      alertLevel: isSevere ? "high" : isRain ? "moderate" : "normal",
+      headline: isSevere
+        ? "Heavy Rainfall & Waterlogging Risk"
+        : isRain
+          ? "Rain & Slippery Roads"
+          : "Normal Walking Conditions",
+      advisory: isSevere
+        ? "Avoid low-lying streets and underpasses due to possible waterlogging."
+        : isRain
+          ? "Footpaths may be slippery; allow extra walking time."
+          : "No severe rain or flood alerts right now.",
+      source: "Open-Meteo (Live Direct)",
+    };
+  }
+
   async function loadWeather(lat, lon) {
+    lastWeatherCoords = { lat, lon };
+    const badgeEl = $("weather-badge");
+    if (badgeEl && (badgeEl.textContent === "Offline" || badgeEl.textContent === "Unavailable")) {
+      badgeEl.textContent = "Loading...";
+    }
     try {
       const data = await SafeRouteAPI.getWeather(lat, lon);
       renderWeather(data);
+      return;
     } catch (_) {
+      // If browser is online, fall back directly to Open-Meteo CORS API so weather NEVER falsely says "Offline"!
+      if (navigator.onLine !== false) {
+        try {
+          const direct = await fetchWeatherDirectFallback(lat, lon);
+          renderWeather(direct);
+          return;
+        } catch (__) {}
+      }
       const panel = $("weather-info");
       if (!panel) return;
-      panel.className = "weather-panel";
-      $("weather-badge").textContent = "Offline";
-      $("weather-headline").textContent = "Live weather unavailable while offline";
+      panel.className = "drawer-card weather-panel";
+      const isOnline = navigator.onLine !== false;
+      $("weather-badge").textContent = isOnline ? "Retry" : "Offline";
+      $("weather-headline").textContent = isOnline
+        ? "Live weather temporarily busy"
+        : "Live weather unavailable while offline";
       $("weather-metrics").textContent = "";
-      $("weather-advisory").textContent = "Your saved route remains visible. Reconnect to refresh live rain/flood alerts.";
+      $("weather-advisory").textContent = isOnline
+        ? "Tap the Weather header or reopen menu to refresh live conditions."
+        : "Your saved route remains visible. Reconnect to refresh live rain/flood alerts.";
       $("weather-source").textContent = "";
     }
   }
@@ -1211,6 +1281,10 @@
   window.SafeRouteCity = activeCity;
 
   function openDrawer() {
+    const wb = $("weather-badge");
+    if (wb && lastWeatherCoords && /^(Offline|Retry|Loading\.\.\.)$/i.test(wb.textContent.trim())) {
+      loadWeather(lastWeatherCoords.lat, lastWeatherCoords.lon);
+    }
     if ($("app-drawer")) $("app-drawer").hidden = false;
     if ($("drawer-backdrop")) $("drawer-backdrop").hidden = false;
   }
