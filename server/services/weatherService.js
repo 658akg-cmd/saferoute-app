@@ -6,7 +6,7 @@
 const { AppError, TTLCache, fetchWithTimeout, readJson } = require('../utils/helpers');
 
 const OPEN_METEO_URL = process.env.OPEN_METEO_URL || 'https://api.open-meteo.com/v1/forecast';
-const WEATHER_TIMEOUT_MS = Number(process.env.WEATHER_TIMEOUT_MS || 8000);
+const WEATHER_TIMEOUT_MS = Number(process.env.WEATHER_TIMEOUT_MS || 12000);
 const cache = new TTLCache(10 * 60 * 1000, 100); // 10-minute cache
 
 const WMO_DESCRIPTIONS = {
