@@ -133,3 +133,61 @@
   font-size: 0.83rem;
   overflow-wrap: anywhere;
 }
+
+/* P2 #3: Unmoderated photo privacy blur & owner delete button */
+.report-photo-privacy-wrap { position: relative; margin-top: 8px; display: inline-block; max-width: 100%; }
+.report-thumb.photo-blurred { filter: blur(14px); transition: filter 0.2s ease; }
+.photo-reveal-btn {
+  display: inline-block; margin-top: 6px; padding: 4px 10px; font-size: 0.75rem;
+  border-radius: 999px; border: 1px solid var(--border, #cbd5e1);
+  background: var(--surface-alt, #f1f5f9); color: var(--text, #0f172a); cursor: pointer;
+}
+.delete-report-btn { margin-left: 6px; color: #dc2626 !important; border-color: rgba(220, 38, 38, 0.4) !important; }
+
+/* P3 #2: Human-friendly Report Location Picker */
+.report-location-fieldset {
+  border: 1px solid var(--border, #d8e1e8);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.report-loc-badge {
+  font-size: 0.84rem;
+  color: var(--muted, #52606d);
+  background: var(--surface-subtle, #f4f7f9);
+  border: 1px dashed var(--border, #cbd5e1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.report-loc-badge.has-location {
+  color: #065f46;
+  background: #ecfdf5;
+  border-style: solid;
+  border-color: #6ee7b7;
+  font-weight: 600;
+}
+.report-loc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.report-place-search-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.report-place-search-row input {
+  flex: 1;
+  min-width: 0;
+}
+.advanced-coords {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--muted, #52606d);
+}
+.advanced-coords summary {
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 6px;
+}

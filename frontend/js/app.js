@@ -255,7 +255,7 @@
         const best = saved.alternatives[saved.safestIndex] || saved.alternatives[0];
         const meta = document.createElement("small");
         meta.textContent = best
-          ? formatDistance(best.distanceMeters) + " · " + best.combinedScore + "/100"
+          ? formatDistance(best.distanceMeters) + " · " + (best.combinedScore == null ? "Not enough data" : best.combinedScore + "/100")
           : "Saved";
 
         btn.append(label, meta);
@@ -333,7 +333,7 @@
     $(key + "-input").value = state[key].name;
     $(key + "-options").hidden = true;
     updateFindBtn();
-    setStatus(state.origin && state.destination ? "Ready. Press Find Safest & Shortest Routes." : "Now choose the other place.");
+    setStatus(state.origin && state.destination ? "Ready. Press Compare Routes by Risk." : "Now choose the other place.");
   }
 
   // Location tracking (location.js): "Use my location" sets the starting point.
@@ -346,412 +346,34 @@
     loadWeather(lat, lon);
     setStatus(
       state.destination
-        ? "Ready. Press Find Safest & Shortest Routes."
+        ? "Ready. Press Compare Routes by Risk."
         : "Start set to your current location. Now enter your destination."
     );
   });
 
-  // --- Quick-Pick Bar & Comparison Table ---
-  function renderQuickPicks() {
-    const wrap = $("quick-picks");
-    const safest = state.alternatives[state.safestIndex];
-    const shortest = state.alternatives[state.shortestIndex];
-    if (!safest || !shortest || state.alternatives.length < 2) {
-      wrap.hidden = true;
-      return;
-    }
-
-    $("qp-safest-main").textContent = "Route " + safest.routeNumber + " · " + safest.combinedScore + "/100";
-    $("qp-safest-sub").textContent = formatDistance(safest.distanceMeters) + " · " + formatMins(safest.durationSeconds);
-
-    $("qp-shortest-main").textContent = "Route " + shortest.routeNumber + " · " + formatDistance(shortest.distanceMeters);
-    $("qp-shortest-sub").textContent = formatMins(shortest.durationSeconds) + " · Score " + shortest.combinedScore + "/100";
-
-    $("pick-safest-btn").classList.toggle("active", state.selectedIndex === state.safestIndex);
-    $("pick-shortest-btn").classList.toggle("active", state.selectedIndex === state.shortestIndex);
-    wrap.hidden = false;
-  }
-
-  function renderComparisonTable() {
-    const wrap = $("comparison-table-wrap");
-    const thead = $("comparison-table-head");
-    const tbody = $("comparison-table-body");
-    if (!wrap || state.alternatives.length < 2) {
-      if (wrap) wrap.hidden = true;
-      return;
-    }
-
-    thead.replaceChildren();
-    tbody.replaceChildren();
-
-    const headRow = document.createElement("tr");
-    const th0 = document.createElement("th");
-    th0.textContent = "Metric";
-    headRow.appendChild(th0);
-    state.alternatives.forEach((a) => {
-      const th = document.createElement("th");
-      th.textContent = "R" + a.routeNumber + (a.isRecommended ? " ★" : "");
-      headRow.appendChild(th);
-    });
-    thead.appendChild(headRow);
-
-    const rows = [
-      { label: "Distance", fn: (a) => formatDistance(a.distanceMeters) },
-      { label: "ETA", fn: (a) => formatMins(a.durationSeconds) },
-      { label: "Safety", fn: (a) => a.combinedScore + "/100" },
-      { label: "Cost (αT+βS)", fn: (a) => a.multiObjectiveCost !== undefined ? a.multiObjectiveCost.toFixed(2) : "—" },
-      { label: "Concerns", fn: (a) => String((a.featureCounts.totalHazards || 0) + ((a.safety && a.safety.availableData) ? (a.safety.reportCount || 0) : 0)) },
-      { label: "Coverage", fn: (a) => (a.dataCoverageLabel || "Partial") + " (" + (a.featureCounts.coveragePct || 0) + "%)" },
-    ];
-
-    rows.forEach((row) => {
-      const tr = document.createElement("tr");
-      const td0 = document.createElement("td");
-      td0.textContent = row.label;
-      tr.appendChild(td0);
-      state.alternatives.forEach((a) => {
-        const td = document.createElement("td");
-        td.textContent = row.fn(a);
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-
-    wrap.hidden = false;
-  }
-
-  function renderComparisonCards() {
-    const section = $("route-comparison");
-    const cardsWrap = $("route-cards");
-    if (!state.alternatives.length) {
-      section.hidden = true;
-      return;
-    }
-
-    const n = state.alternatives.length;
-    $("comparison-heading").textContent = n + (n === 1 ? " Route Found" : " Routes Found");
-    $("comparison-summary").textContent = state.comparisonSummary;
-    renderQuickPicks();
-    renderComparisonTable();
-    cardsWrap.replaceChildren();
-
-    const allLimited = state.alternatives.every((a) => a.safetyTier === "limited" || a.limitedData || a.dataCoverageLabel === "Limited");
-    const qpWrap = $("quick-picks");
-    if (qpWrap && allLimited) qpWrap.hidden = true;
-    if (allLimited) {
-      $("comparison-summary").textContent =
-        "Limited street-level safety data here — showing " + n + " available routes in blue so you can pick the one you prefer.";
-    }
-
-    function getTier(alt) {
-      if (alt.hasHardConstraint || alt.safetyTier === "risk") return "risk";
-      if (alt.safetyTier === "limited" || alt.limitedData || alt.dataCoverageLabel === "Limited") return "limited";
-      if (alt.safetyTier === "safe") return "safe";
-      if (alt.safetyTier === "moderate") return "moderate";
-      const sc = Number(alt.combinedScore);
-      if (!Number.isFinite(sc)) return "limited";
-      if (sc >= 70) return "safe";
-      if (sc >= 45) return "moderate";
-      return "risk";
-    }
-
-    state.alternatives.forEach((alt, idx) => {
-      const tier = getTier(alt);
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "route-card tier-" + tier + (idx === state.selectedIndex ? " selected" : "");
-      card.setAttribute("aria-pressed", String(idx === state.selectedIndex));
-
-      const top = document.createElement("div");
-      top.className = "rc-top";
-      const title = document.createElement("span");
-      title.className = "rc-title";
-      title.textContent = "Route " + alt.routeNumber;
-      const badge = document.createElement("span");
-      badge.className = "rc-badge tier-" + tier;
-      badge.textContent = alt.badge;
-      top.append(title, badge);
-
-      const stats = document.createElement("div");
-      stats.className = "rc-stats";
-      const scoreSpan = document.createElement("span");
-      scoreSpan.className = "rc-score";
-      scoreSpan.textContent = tier === "limited" ? "Limited Data" : ("Safety: " + alt.combinedScore + "/100");
-      const distSpan = document.createElement("span");
-      distSpan.textContent = formatDistance(alt.distanceMeters);
-      const timeSpan = document.createElement("span");
-      timeSpan.textContent = formatMins(alt.durationSeconds) + (alt.extraMinutesVsFastest > 0 ? " (+" + alt.extraMinutesVsFastest + " min)" : "");
-      stats.append(scoreSpan, distSpan, timeSpan);
-
-      const fc = alt.featureCounts || {};
-      const chips = document.createElement("div");
-      chips.className = "rc-chips";
-      [
-        { text: "Police: " + (fc.policeStations || 0), hazard: false },
-        { text: "Hospitals: " + (fc.hospitals || 0), hazard: false },
-        { text: "Clinics: " + (fc.clinics || 0), hazard: false },
-        { text: "Lights: " + (fc.streetlights || 0), hazard: false },
-        { text: "Hazards: " + (fc.totalHazards || 0), hazard: (fc.totalHazards || 0) > 0 },
-        { text: "Coverage: " + (fc.coveragePct || 0) + "%", hazard: (fc.coveragePct || 0) < 50 },
-      ].forEach((c) => {
-        const span = document.createElement("span");
-        span.className = "rc-chip" + (c.hazard ? " hazard" : "");
-        span.textContent = c.text;
-        chips.appendChild(span);
-      });
-
-      card.append(top, stats, chips);
-
-      if (Array.isArray(alt.strengths) && alt.strengths.length) {
-        const ul = document.createElement("ul");
-        ul.className = "rc-list pros";
-        alt.strengths.slice(0, 2).forEach((s) => {
-          const li = document.createElement("li");
-          li.textContent = s;
-          ul.appendChild(li);
-        });
-        card.appendChild(ul);
-      }
-
-      if (Array.isArray(alt.risks) && alt.risks.length) {
-        const ul = document.createElement("ul");
-        ul.className = "rc-list cons";
-        alt.risks.slice(0, 2).forEach((r) => {
-          const li = document.createElement("li");
-          li.textContent = r;
-          ul.appendChild(li);
-        });
-        card.appendChild(ul);
-      }
-
-      if (alt.whyNotRecommended) {
-        const why = document.createElement("p");
-        why.className = "rc-why-not";
-        why.textContent = alt.whyNotRecommended;
-        card.appendChild(why);
-      }
-
-      card.addEventListener("click", () => selectRoute(idx, false));
-      cardsWrap.appendChild(card);
-    });
-
-    section.hidden = false;
-  }
-
-  function renderSelectedRouteDetails(alt) {
-    const tier = (alt.hasHardConstraint || alt.safetyTier === "risk") ? "risk"
-      : (alt.safetyTier === "limited" || alt.limitedData || alt.dataCoverageLabel === "Limited") ? "limited"
-      : (alt.safetyTier === "safe" || Number(alt.combinedScore) >= 70) ? "safe"
-      : (Number(alt.combinedScore) >= 45 ? "moderate" : "risk");
-    const badgePill = $("route-badge-pill");
-    if (badgePill) {
-      badgePill.textContent = alt.badge;
-      badgePill.className = "rc-badge tier-" + tier;
-    }
-    const scorePill = $("route-score-pill");
-    if (scorePill) {
-      scorePill.textContent = tier === "limited" ? "Blue · Limited Data" : ("Safety " + alt.combinedScore + "/100");
-    }
-
-    $("route-selected-title").textContent = "Route " + alt.routeNumber;
-    $("route-names").textContent = state.origin.name + " → " + state.destination.name;
-    $("route-distance").textContent = formatDistance(alt.distanceMeters);
-    $("route-time").textContent = "about " + formatMins(alt.durationSeconds) + " walking";
-
-    const alertEl = $("severe-segment-alert");
-    if (alt.severeSegmentAlert) {
-      alertEl.textContent =
-        "Severe segment alert: " + alt.severeSegmentAlert.segmentId +
-        " scored " + alt.severeSegmentAlert.score + "/100 (" + alt.severeSegmentAlert.classification +
-        ") — do not rely on average score alone.";
-      alertEl.hidden = false;
-    } else {
-      alertEl.hidden = true;
-    }
-
-    const discEl = $("safety-protocol-disclaimer");
-    if (discEl) {
-      const msg = state.safetyProtocolDisclaimer || (alt && alt.dataCoverageLabel === "Limited"
-        ? "Limited local data along this area (shown in blue). Stick to main lit roads at night and report any hazards you spot."
-        : "");
-      discEl.textContent = msg;
-      discEl.hidden = !msg;
-    }
-    $("route-info").hidden = false;
-    renderDirectionsChart(alt);
-    if (window.SafeRouteLocation && window.SafeRouteLocation.getLastFix()) { const fx = window.SafeRouteLocation.getLastFix(); updateLiveNavigation(fx.lat, fx.lon); }
-    renderSafety(alt.safety);
-    renderInfraSafety(alt.infra, alt.nearestFacilities);
-  }
-
-
-  // --- Offline Turn-by-Turn Directions Chart & Google Maps-Style Live Path Tracking ---
-  function haversineM(lat1, lon1, lat2, lon2) {
-    const R = 6371000;
-    const toRad = (d) => (d * Math.PI) / 180;
-    const dLat = toRad(lat2 - lat1);
-    const dLon = toRad(lon2 - lon1);
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  }
-
-  function dirArrowSymbol(type) {
-    if (type === "right") return "↱";
-    if (type === "left") return "↰";
-    if (type === "uturn") return "↩";
-    if (type === "arrive") return "★";
-    if (type === "depart") return "▶";
-    return "↑";
-  }
-
-  function renderDirectionsChart(alt) {
-    const panel = $("directions-panel");
-    const list = $("directions-list");
-    if (!panel || !list) return;
-    list.replaceChildren();
-
-    const steps = alt && Array.isArray(alt.steps) ? alt.steps : [];
-    if (!steps.length) {
-      panel.hidden = true;
-      return;
-    }
-
-    steps.forEach((step, idx) => {
-      const li = document.createElement("li");
-      li.className = "dir-step";
-      li.dataset.stepIndex = String(idx);
-
-      const arrow = document.createElement("span");
-      arrow.className = "dir-arrow";
-      arrow.textContent = dirArrowSymbol(step.directionType);
-
-      const body = document.createElement("div");
-      body.className = "dir-body";
-
-      const instr = document.createElement("div");
-      instr.className = "dir-instr";
-      instr.textContent = (idx + 1) + ". " + (step.instruction || "Continue walking");
-
-      const meta = document.createElement("div");
-      meta.className = "dir-meta";
-      const distTxt = step.distanceMeters > 0 ? formatDistance(step.distanceMeters) : "";
-      const timeTxt = step.durationSeconds > 0 ? formatMins(step.durationSeconds) : "";
-      meta.textContent = [distTxt, timeTxt].filter(Boolean).join(" · ") || "Destination";
-
-      body.append(instr, meta);
-
-      if (step.landmark) {
-        const lm = document.createElement("span");
-        lm.className = "dir-landmark";
-        lm.textContent = "Landmark: " + step.landmark;
-        body.appendChild(lm);
-      }
-
-      li.append(arrow, body);
-      if (Number.isFinite(step.lat) && Number.isFinite(step.lon)) {
-        li.title = "Tap to focus this turn on map";
-        li.addEventListener("click", () => {
-          if (SafeRouteMap && typeof SafeRouteMap.focusPoint === "function") {
-            SafeRouteMap.focusPoint(step.lat, step.lon);
-          }
-        });
-      }
-      list.appendChild(li);
-    });
-
-    panel.hidden = false;
-  }
-
-  function updateLiveNavigation(userLat, userLon) {
-    const banner = $("live-nav-banner");
-    const stateEl = $("live-nav-state");
-    const remEl = $("live-nav-remaining");
-    const instrEl = $("live-nav-instruction");
-    const lmEl = $("live-nav-landmark");
-    if (!banner || !state.alternatives.length) return;
-
-    const alt = state.alternatives[state.selectedIndex];
-    if (!alt || !alt.geometry || !Array.isArray(alt.geometry.coordinates)) {
-      banner.hidden = true;
-      return;
-    }
-
-    // Check distance to nearest point on the planned walking path
-    let minRouteDist = Infinity;
-    alt.geometry.coordinates.forEach(([lon, lat]) => {
-      const d = haversineM(userLat, userLon, lat, lon);
-      if (d < minRouteDist) minRouteDist = d;
-    });
-
-    const isOffRoute = minRouteDist > 55;
-    banner.classList.toggle("off-route", isOffRoute);
-    if (stateEl) {
-      stateEl.textContent = isOffRoute
-        ? "Off Route (" + Math.round(minRouteDist) + " m away)"
-        : "On Route";
-    }
-
-    // Distance to final destination
-    if (state.destination && remEl) {
-      const destDist = haversineM(userLat, userLon, state.destination.lat, state.destination.lon);
-      remEl.textContent = destDist < 25 ? "Arrived!" : formatDistance(Math.round(destDist)) + " left";
-    }
-
-    // Find closest upcoming step & highlight it in the Offline Directions Chart
-    const steps = Array.isArray(alt.steps) ? alt.steps : [];
-    let activeIdx = 0;
-    let bestStepDist = Infinity;
-    steps.forEach((s, i) => {
-      if (Number.isFinite(s.lat) && Number.isFinite(s.lon)) {
-        const d = haversineM(userLat, userLon, s.lat, s.lon);
-        if (d < bestStepDist) {
-          bestStepDist = d;
-          activeIdx = i;
-        }
-      }
-    });
-
-    // If very close (<20m) to a step and there's a next step, preview the next turn
-    if (bestStepDist < 20 && activeIdx + 1 < steps.length) {
-      activeIdx += 1;
-    }
-
-    const activeStep = steps[activeIdx];
-    if (activeStep && instrEl) {
-      instrEl.textContent = dirArrowSymbol(activeStep.directionType) + " " + activeStep.instruction;
-      if (lmEl) {
-        lmEl.textContent = activeStep.landmark
-          ? "Landmark: " + activeStep.landmark
-          : (isOffRoute ? "Follow your blue dot back to the highlighted SafeRoute path." : "");
-      }
-    }
-
-    document.querySelectorAll(".dir-step").forEach((el) => {
-      el.classList.toggle("active-step", Number(el.dataset.stepIndex) === activeIdx);
-    });
-
-    banner.hidden = false;
-  }
-
-  const startWalkBtn = $("start-walk-btn");
-  if (startWalkBtn) {
-    startWalkBtn.addEventListener("click", () => {
-      document.dispatchEvent(new CustomEvent("saferoute:start-live-tracking"));
-    });
-  }
-
-  document.addEventListener("saferoute:location-update", (e) => {
-    if (e.detail && Number.isFinite(e.detail.lat) && Number.isFinite(e.detail.lon)) {
-      updateLiveNavigation(e.detail.lat, e.detail.lon);
-    }
+  // --- Quick-Pick Bar, Comparison Table & Route Cards (delegated to routeCards.js) ---
+  const {
+    renderQuickPicks,
+    renderComparisonTable,
+    renderComparisonCards,
+    renderSelectedRouteDetails,
+  } = window.SafeRouteRouteCards.create({
+    state,
+    formatDistance,
+    formatMins,
+    selectRoute: (idx, fit) => selectRoute(idx, fit),
+    categoryLabel: (c) => SafeRouteMap.categoryLabel(c),
+    renderDirectionsChart: (alt) => renderDirectionsChart(alt),
+    updateLiveNavigation: (lat, lon) => updateLiveNavigation(lat, lon),
+    renderSafety: (s) => renderSafety(s),
+    renderInfraSafety: (infra, facs) => renderInfraSafety(infra, facs),
   });
 
-  document.addEventListener("saferoute:tracking-stopped", () => {
-    const banner = $("live-nav-banner");
-    if (banner) banner.hidden = true;
-    document.querySelectorAll(".dir-step.active-step").forEach((el) => el.classList.remove("active-step"));
+  // --- Offline Directions & Live Path Tracking (delegated to navigation.js) ---
+  const { renderDirectionsChart, updateLiveNavigation } = window.SafeRouteNavigation.create({
+    state,
+    formatDistance,
+    formatMins,
   });
 
   function selectRoute(index, shouldFit) {
@@ -857,183 +479,8 @@
     panel.hidden = false;
   }
 
-  // --- Live Weather ---
-  function renderWeather(w) {
-    const panel = $("weather-info");
-    if (!panel) return;
-    panel.className = "drawer-card weather-panel level-" + (w.alertLevel || "normal");
-    $("weather-badge").textContent = w.condition || "Live";
-    $("weather-headline").textContent = w.headline || "";
-    const parts = [];
-    if (w.temperatureC !== null && w.temperatureC !== undefined) parts.push(w.temperatureC + "°C");
-    if (w.precipitationMm !== undefined) parts.push("Rain: " + w.precipitationMm + " mm/h");
-    if (w.next6hRainMm !== undefined) parts.push("Next 6h: " + w.next6hRainMm + " mm");
-    if (w.windKmh !== undefined) parts.push("Wind: " + w.windKmh + " km/h");
-    $("weather-metrics").textContent = parts.join(" · ");
-    $("weather-advisory").textContent = w.advisory || "";
-    $("weather-source").textContent = "Live data from " + (w.source || "Open-Meteo") + ".";
-  }
-
-  let lastWeatherCoords = null;
-
-  async function fetchWeatherDirectFallback(lat, lon) {
-    const url =
-      "https://api.open-meteo.com/v1/forecast?latitude=" +
-      encodeURIComponent(lat) +
-      "&longitude=" +
-      encodeURIComponent(lon) +
-      "&current=temperature_2m,precipitation,weather_code,wind_speed_10m&hourly=precipitation&forecast_days=1&timezone=auto";
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error("Direct Open-Meteo failed");
-    const j = await resp.json();
-    const cur = j.current || {};
-    const code = Number(cur.weather_code || 0);
-    const rain = Number(cur.precipitation || 0);
-    const hourlyRain = (j.hourly && Array.isArray(j.hourly.precipitation)) ? j.hourly.precipitation.slice(0, 6) : [];
-    const next6h = Math.round(hourlyRain.reduce((a, b) => a + Number(b || 0), 0) * 10) / 10;
-    const isSevere = [65, 82, 95, 96, 99].includes(code) || rain >= 10 || next6h >= 30;
-    const isRain = [51, 53, 55, 61, 63, 80, 81].includes(code) || rain >= 2 || next6h >= 10;
-    const condMap = {
-      0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-      45: "Fog", 48: "Dense fog", 51: "Light drizzle", 53: "Moderate drizzle",
-      61: "Light rain", 63: "Moderate rain", 65: "Heavy rain",
-      80: "Rain showers", 81: "Moderate showers", 82: "Heavy showers", 95: "Thunderstorm",
-    };
-    return {
-      condition: condMap[code] || (isRain ? "Rain" : "Clear"),
-      temperatureC: cur.temperature_2m !== undefined ? Math.round(Number(cur.temperature_2m) * 10) / 10 : null,
-      precipitationMm: rain,
-      next6hRainMm: next6h,
-      windKmh: cur.wind_speed_10m !== undefined ? Math.round(Number(cur.wind_speed_10m)) : undefined,
-      alertLevel: isSevere ? "high" : isRain ? "moderate" : "normal",
-      headline: isSevere
-        ? "Heavy Rainfall & Waterlogging Risk"
-        : isRain
-          ? "Rain & Slippery Roads"
-          : "Normal Walking Conditions",
-      advisory: isSevere
-        ? "Avoid low-lying streets and underpasses due to possible waterlogging."
-        : isRain
-          ? "Footpaths may be slippery; allow extra walking time."
-          : "No severe rain or flood alerts right now.",
-      source: "Open-Meteo (Live Direct)",
-    };
-  }
-
-  async function loadWeather(lat, lon) {
-    lastWeatherCoords = { lat, lon };
-    const badgeEl = $("weather-badge");
-    if (badgeEl && (badgeEl.textContent === "Offline" || badgeEl.textContent === "Unavailable")) {
-      badgeEl.textContent = "Loading...";
-    }
-    try {
-      const data = await SafeRouteAPI.getWeather(lat, lon);
-      renderWeather(data);
-      return;
-    } catch (_) {
-      // If browser is online, fall back directly to Open-Meteo CORS API so weather NEVER falsely says "Offline"!
-      if (navigator.onLine !== false) {
-        try {
-          const direct = await fetchWeatherDirectFallback(lat, lon);
-          renderWeather(direct);
-          return;
-        } catch (__) {}
-      }
-      const panel = $("weather-info");
-      if (!panel) return;
-      panel.className = "drawer-card weather-panel";
-      const isOnline = navigator.onLine !== false;
-      $("weather-badge").textContent = isOnline ? "Retry" : "Offline";
-      $("weather-headline").textContent = isOnline
-        ? "Live weather temporarily busy"
-        : "Live weather unavailable while offline";
-      $("weather-metrics").textContent = "";
-      $("weather-advisory").textContent = isOnline
-        ? "Tap the Weather header or reopen menu to refresh live conditions."
-        : "Your saved route remains visible. Reconnect to refresh live rain/flood alerts.";
-      $("weather-source").textContent = "";
-    }
-  }
-
-  // --- Live News ---
-  function renderNews(data) {
-    const list = $("news-list");
-    const statusEl = $("news-status");
-    const scopeEl = $("news-scope");
-    const discEl = $("news-disclaimer");
-    if (!list) return;
-
-    list.replaceChildren();
-    scopeEl.textContent = (data && data.scope) || "Bengaluru";
-    discEl.textContent = (data && data.disclaimer) || "";
-
-    const articles = (data && Array.isArray(data.articles)) ? data.articles : [];
-    if (articles.length === 0) {
-      statusEl.textContent = "No recent road or accident headlines found for this area.";
-      statusEl.hidden = false;
-      return;
-    }
-
-    statusEl.hidden = true;
-    articles.forEach((item) => {
-      const li = document.createElement("li");
-      li.className = "news-item";
-
-      const tags = document.createElement("div");
-      tags.className = "news-tags";
-      if (item.incidentCategory) {
-        const t1 = document.createElement("span");
-        t1.className = "news-tag cat";
-        t1.textContent = item.incidentCategory;
-        tags.appendChild(t1);
-      }
-      if (item.credibilityLabel) {
-        const t2 = document.createElement("span");
-        t2.className = "news-tag";
-        t2.textContent = item.credibilityLabel;
-        tags.appendChild(t2);
-      }
-      if (item.freshnessLabel) {
-        const t3 = document.createElement("span");
-        t3.className = "news-tag";
-        t3.textContent = item.freshnessLabel;
-        tags.appendChild(t3);
-      }
-
-      const a = document.createElement("a");
-      a.href = item.link;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = item.title;
-
-      const meta = document.createElement("div");
-      meta.className = "news-meta";
-      const when = item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : "";
-      meta.textContent = [item.source, item.mentionedArea, when].filter(Boolean).join(" · ");
-
-      li.append(tags, a, meta);
-      list.appendChild(li);
-    });
-  }
-
-  async function loadNews(area) {
-    const statusEl = $("news-status");
-    if (statusEl) {
-      statusEl.textContent = "Loading recent local road headlines...";
-      statusEl.hidden = false;
-    }
-    try {
-      const data = await SafeRouteAPI.getNews(area);
-      renderNews(data);
-    } catch (_) {
-      const list = $("news-list");
-      if (list) list.replaceChildren();
-      if (statusEl) {
-        statusEl.textContent = "Local road news is unavailable while offline.";
-        statusEl.hidden = false;
-      }
-    }
-  }
+  // --- Live Weather & News (delegated to weatherNews.js) ---
+  const { loadWeather, loadNews } = window.SafeRouteWeatherNews;
 
   // --- Main Route Comparison Fetch (With Offline Fallback!) ---
   async function fetchAndCompareRoutes(fitMap) {
@@ -1076,14 +523,15 @@
       state.showingSavedOffline = false;
       updateNetworkUI();
 
-      selectRoute(state.safestIndex, fitMap);
+      const initialIdx = Number.isInteger(data.recommendedIndex) ? data.recommendedIndex : state.preferredIndex;
+      selectRoute(initialIdx, fitMap);
 
       const midLat = (o.lat + d.lat) / 2;
       const midLon = (o.lon + d.lon) / 2;
       loadWeather(midLat, midLon);
       loadNews(areaToken(state.origin.isCurrent ? state.destination.name : state.origin.name));
 
-      setStatus("Found " + state.alternatives.length + (state.alternatives.length === 1 ? " route (saved for offline use)." : " distinct routes (Safest selected & saved offline)."));
+      setStatus("Found " + state.alternatives.length + (state.alternatives.length === 1 ? " route (saved for offline use)." : " distinct routes (Recommended route selected & saved offline)."));
     } catch (err) {
       // CRITICAL OFFLINE SURVIVAL: Never wipe out a previously saved route when network drops!
       const saved = Offline ? Offline.findSavedRoute(state.origin, state.destination) : null;
@@ -1193,7 +641,7 @@
       updateFindBtn();
       setStatus(
         state.origin
-          ? "Ready. Press Find Safest & Shortest Routes."
+          ? "Ready. Press Compare Routes by Risk."
           : "Destination set to " + name + ". Tap 'Fetch my location' or enter From."
       );
     });
@@ -1282,8 +730,8 @@
 
   function openDrawer() {
     const wb = $("weather-badge");
-    if (wb && lastWeatherCoords && /^(Offline|Retry|Loading\.\.\.)$/i.test(wb.textContent.trim())) {
-      loadWeather(lastWeatherCoords.lat, lastWeatherCoords.lon);
+    if (wb && window.SafeRouteWeatherNews.getLastWeatherCoords() && /^(Offline|Retry|Loading\.\.\.)$/i.test(wb.textContent.trim())) {
+      loadWeather(window.SafeRouteWeatherNews.getLastWeatherCoords().lat, window.SafeRouteWeatherNews.getLastWeatherCoords().lon);
     }
     if ($("app-drawer")) $("app-drawer").hidden = false;
     if ($("drawer-backdrop")) $("drawer-backdrop").hidden = false;
@@ -1321,7 +769,7 @@
         updateFindBtn();
         setStatus(
           state.origin
-            ? "Ready. Press Find Safest & Shortest Routes."
+            ? "Ready. Press Compare Routes by Risk."
             : "Destination set to " + c.name + ". Tap 'Fetch my location' or enter From."
         );
       });

@@ -10,5 +10,13 @@ services:
     envVars:
       - key: VALHALLA_URL
         value: https://valhalla1.openstreetmap.de
+      - key: OSRM_FOOT_URL
+        value: https://routing.openstreetmap.de/routed-foot/route/v1/foot
       - key: NOMINATIM_USER_AGENT
-        value: "SafeRoute-College-Project/1.0 (contact: 658akg@gmail.com)"
+        value: SafeRoute-Project/1.0 (https://saferoute-app-yvar.onrender.com)
+      - key: ALLOWED_ORIGINS
+        value: https://saferoute-app-yvar.onrender.com
+      - key: SAFEROUTE_ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_MODERATION_KEY
+        generateValue: true

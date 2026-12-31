@@ -1,8 +1,6 @@
-/* SafeRoute Service Worker v5: Network-first for app shell (so updates appear immediately),
- * cache fallback when offline, and cache-first for visited 3D OpenFreeMap & Satellite tiles.
- */
-const SHELL_CACHE = "saferoute-shell-v22";
-const TILE_CACHE = "saferoute-tiles-v4";
+/* SafeRoute Service Worker v23: True Offline App Shell + MapLibre CDN + Visited Tiles */
+const SHELL_CACHE = "saferoute-shell-v23";
+const TILE_CACHE = "saferoute-tiles-v5";
 
 const SHELL_ASSETS = [
   "/",
@@ -13,17 +11,35 @@ const SHELL_ASSETS = [
   "/css/reports.css",
   "/js/api.js",
   "/js/offline.js",
+  "/js/mapStyles.js",
+  "/js/mapSimulation.js",
+  "/js/map3dLayers.js",
   "/js/map.js",
+  "/js/real3d.js",
   "/js/validation.js",
   "/js/authEmergency.js",
   "/js/reports.js",
   "/js/location.js",
+  "/js/weatherNews.js",
+  "/js/navigation.js",
+  "/js/routeCards.js",
   "/js/app.js",
+];
+
+const CDN_ASSETS = [
+  "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js",
+  "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE).then(async (cache) => {
+      await cache.addAll(SHELL_ASSETS);
+      // Best-effort precache of MapLibre CDN so offline reloads still render the map
+      await Promise.allSettled(
+        CDN_ASSETS.map((u) => fetch(u, { mode: "cors" }).then((r) => (r.ok ? cache.put(u, r) : null)))
+      );
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -40,8 +56,11 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Cache-first for OpenFreeMap 3D vector tiles, Esri Satellite/Road tiles, and OSM tiles
+  // Cache-first for MapLibre CDN, Google Fonts, OpenFreeMap 3D tiles, Esri Satellite tiles, and OSM tiles
   if (
+    url.hostname === "unpkg.com" ||
+    url.hostname === "fonts.googleapis.com" ||
+    url.hostname === "fonts.gstatic.com" ||
     url.hostname.includes("tiles.openfreemap.org") ||
     url.hostname.includes("server.arcgisonline.com") ||
     url.hostname.includes("tile.openstreetmap.org")
@@ -62,7 +81,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for same-origin app assets and GET APIs (never serves stale code when online)
+  // Network-first for same-origin app assets and GET APIs
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)

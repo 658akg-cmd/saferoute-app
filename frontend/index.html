@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b192c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -147,7 +147,7 @@
             <div class="pref-slider-ticks">
               <span>Fastest</span>
               <span>Balanced</span>
-              <span>Safest</span>
+              <span>Fewer Risks</span>
             </div>
           </div>
           <div id="comparison-table-wrap" class="comp-table-wrap" hidden>
@@ -224,7 +224,7 @@
           </div>
 
           <div class="row actions">
-            <button type="submit" id="find-btn" disabled>Find Safest Route</button>
+            <button type="submit" id="find-btn" disabled>Compare Routes by Risk</button>
             <button type="button" id="reset-btn" class="ghost">Clear</button>
           </div>
         </form>
@@ -234,7 +234,7 @@
         <!-- SAFEST / SELECTED ROUTE HERO CARD -->
         <section id="route-info" class="lean-route-hero" hidden>
           <div class="panel-header">
-            <span id="route-badge-pill" class="rc-badge rec">Safest Route</span>
+            <span id="route-badge-pill" class="rc-badge rec">Fewer Reported Risks</span>
             <span id="route-score-pill" class="score-pill">Safety --/100</span>
           </div>
           <h2 id="route-selected-title">Selected Route</h2>
@@ -242,7 +242,7 @@
           <p class="figures"><strong id="route-distance"></strong> <span id="route-time"></span></p>
 
           <div class="route-color-key" aria-label="Route color meaning">
-            <span><i class="rck-dot safe"></i>Safe</span>
+            <span><i class="rck-dot safe"></i>Lower Risk</span>
             <span><i class="rck-dot mod"></i>Moderate</span>
             <span><i class="rck-dot risk"></i>Risk</span>
             <span><i class="rck-dot lim"></i>Limited Data</span>
@@ -277,7 +277,7 @@
 
               <div id="quick-picks" class="quick-picks" hidden>
                 <button type="button" id="pick-safest-btn" class="quick-pick safest">
-                  <span class="qp-label">Safest</span>
+                  <span class="qp-label">Fewer Risks</span>
                   <strong id="qp-safest-main">Route 1</strong>
                   <span id="qp-safest-sub" class="qp-sub"></span>
                 </button>
@@ -398,21 +398,32 @@
                 <small id="severity-error"></small>
               </div>
 
-              <fieldset>
-                <legend>Location</legend>
-                <div class="coord-pair">
-                  <div>
-                    <label for="report-lat">Latitude</label>
-                    <input type="number" id="report-lat" step="any" placeholder="16.1942" required>
-                    <small id="latitude-error"></small>
-                  </div>
-                  <div>
-                    <label for="report-lng">Longitude</label>
-                    <input type="number" id="report-lng" step="any" placeholder="77.4401" required>
-                    <small id="longitude-error"></small>
-                  </div>
+              <fieldset class="report-location-fieldset">
+                <legend>Where did this happen?</legend>
+                <div id="report-location-display" class="report-loc-badge">No location chosen yet — use GPS, search a place, or tap the map.</div>
+                <div class="report-loc-actions">
+                  <button type="button" id="report-gps-btn" class="secondary-btn">📍 Use My GPS</button>
+                  <button type="button" id="report-pick-btn" class="secondary-btn">🗺️ Tap on Map</button>
                 </div>
-                <button type="button" id="report-pick-btn">Pick location on map</button>
+                <div class="report-place-search-row">
+                  <input type="text" id="report-place-search" placeholder="Or type landmark / road (e.g. CMH Road, IIIT Gate)" autocomplete="off">
+                  <button type="button" id="report-place-search-btn" class="secondary-btn">Find</button>
+                </div>
+                <small id="latitude-error"></small>
+                <small id="longitude-error"></small>
+                <details class="advanced-coords">
+                  <summary>Exact coordinates (optional)</summary>
+                  <div class="coord-pair">
+                    <div>
+                      <label for="report-lat">Latitude</label>
+                      <input type="number" id="report-lat" step="any" placeholder="Auto-filled" required>
+                    </div>
+                    <div>
+                      <label for="report-lng">Longitude</label>
+                      <input type="number" id="report-lng" step="any" placeholder="Auto-filled" required>
+                    </div>
+                  </div>
+                </details>
               </fieldset>
 
               <div class="field">
@@ -519,6 +530,9 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="js/offline.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/mapStyles.js"></script>
+  <script src="js/mapSimulation.js"></script>
+  <script src="js/map3dLayers.js"></script>
   <script src="js/map.js"></script>
   <script src="js/validation.js"></script>
 
@@ -600,6 +614,9 @@
   <script src="js/reports.js"></script>
   <script src="js/location.js"></script>
   <script src="js/real3d.js"></script>
+  <script src="js/weatherNews.js"></script>
+  <script src="js/navigation.js"></script>
+  <script src="js/routeCards.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

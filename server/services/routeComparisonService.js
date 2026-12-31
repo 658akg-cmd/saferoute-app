@@ -207,8 +207,8 @@ function buildStrengths(infra, safety, counts, mode) {
         (Number.isFinite(density) ? ` (${density}/100 m, ${mode} infra ${infra.overallAssessment.activeScore}/100).` : '.')
       );
     }
-    if (counts.totalHazards === 0 && counts.hotspotCount === 0) {
-      strengths.push('No construction zones, poor-surface hazards, or high-risk unlit stretches detected.');
+    if (counts.coveragePct >= 40 && counts.totalHazards === 0 && counts.hotspotCount === 0) {
+      strengths.push('No construction zones, poor-surface hazards, or high-risk stretches detected within mapped coverage.');
     }
   }
 
@@ -241,13 +241,15 @@ function buildRisks(infra, safety, counts, mode) {
     if (counts.poorSurface > 0) {
       risks.push(`${counts.poorSurface} poor road/footpath surface stretch${counts.poorSurface > 1 ? 'es' : ''} detected.`);
     }
-    if (counts.hotspotCount > 0) {
+    if (counts.coveragePct >= 40 && counts.hotspotCount > 0) {
       const weakest = infra.overallAssessment.weakestSegment;
       risks.push(
-        `${counts.hotspotCount} severe segment alert${counts.hotspotCount > 1 ? 's' : ''} (${mode === 'night' ? 'unlit / ' : ''}weakest ${weakest ? weakest.segmentId + ' = ' + weakest.score + '/100' : 'high risk'}).`
+        `${counts.hotspotCount} severe segment alert${counts.hotspotCount > 1 ? 's' : ''} (${mode === 'night' ? 'low lighting / ' : ''}weakest ${weakest ? weakest.segmentId + ' = ' + weakest.score + '/100' : 'high risk'}).`
       );
     }
-    if (counts.coveragePct < 100) {
+    if (counts.coveragePct < 40) {
+      risks.push(`Not enough local street-level safety data mapped here yet (${counts.coveragePct}% coverage).`);
+    } else if (counts.coveragePct < 100) {
       risks.push(`Partial infrastructure data coverage (${counts.coveragePct}% inside high-detail pilot boundary).`);
     }
   }
@@ -300,8 +302,11 @@ function buildWhyNotRecommended(alt, safest, mode) {
     reasons.push(`fewer nearby police/hospital/clinic facilities (${altEmergency} vs ${bestEmergency})`);
   }
 
+  if (alt.limitedData || safest.limitedData || alt.combinedScore === null || safest.combinedScore === null) {
+    return null;
+  }
   if (reasons.length === 0) {
-    reasons.push(`slightly weaker overall lighting and coverage than Route ${safest.routeNumber}`);
+    return null;
   }
 
   const shortNote = alt.isShortest
@@ -351,7 +356,36 @@ function getInfraSafely(geometry, mode) {
  * @param mode 'night' | 'day'
  * @param safetyWeight beta in [0, 1] for Score(R) = alpha*T(R) + beta*S(R), default 0.7
  */
-async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7) {
+
+function buildEvidenceSummary(safety, featureCounts, isLimitedData) {
+  const cov = featureCounts && Number.isFinite(featureCounts.coveragePct) ? Math.round(featureCounts.coveragePct) : 0;
+  const unmapped = Math.max(0, 100 - cov);
+  const reports = (safety && Array.isArray(safety.reports)) ? safety.reports : [];
+  const reportCount = (safety && safety.availableData) ? (safety.reportCount ?? reports.length) : 0;
+
+  let reportPart = '0 community reports';
+  if (reportCount > 0) {
+    let ageStr = '';
+    const timestamps = reports
+      .map((r) => (r && r.createdAt ? Date.parse(r.createdAt) : NaN))
+      .filter((t) => Number.isFinite(t));
+    if (timestamps.length > 0) {
+      const newestMs = Math.max(...timestamps);
+      const ageDays = Math.max(0, Math.round((Date.now() - newestMs) / (1000 * 60 * 60 * 24)));
+      ageStr = ageDays === 0 ? ', today' : `, ${ageDays}d old`;
+    }
+    reportPart = `${reportCount} report${reportCount === 1 ? '' : 's'}${ageStr}, unverified`;
+  }
+
+  if (isLimitedData) {
+    return `${reportPart} · ${cov}% corridor mapped · Not enough safety data`;
+  }
+  const lights = featureCounts ? (featureCounts.streetlights || 0) : 0;
+  const blindNote = unmapped > 0 ? ` (${unmapped}% unmapped)` : '';
+  return `${reportPart} · ${lights} mapped streetlight${lights === 1 ? '' : 's'} · ${cov}% mapped${blindNote}`;
+}
+
+async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7, liveContext = {}) {
   const activeMode = mode === 'day' ? 'day' : 'night';
   const beta = Number.isFinite(Number(safetyWeight)) ? Math.max(0, Math.min(1, Number(safetyWeight))) : 0.7;
   const alpha = Math.round((1 - beta) * 100) / 100;
@@ -361,7 +395,13 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
       const safety = await getSafetySafely(route.geometry);
       const infra = getInfraSafely(route.geometry, activeMode);
       const featureCounts = extractFeatureCounts(infra);
-      const combinedScore = computeCombinedScore(infra, safety, featureCounts);
+      const hasSufficientInfra = featureCounts.coveragePct >= 40;
+      let combinedScore = hasSufficientInfra ? computeCombinedScore(infra, safety, featureCounts) : null;
+      const wx = liveContext && liveContext.weather;
+      const weatherPenalty = wx && wx.alertLevel === 'high' ? 8 : (wx && wx.alertLevel === 'moderate' ? 4 : 0);
+      if (combinedScore !== null && weatherPenalty > 0) {
+        combinedScore = Math.max(0, combinedScore - weatherPenalty);
+      }
       const nearestFacilities = Array.isArray(infra && infra.nearestEmergencyFacilities)
         ? infra.nearestEmergencyFacilities.slice(0, 4).map((f) => ({
             name: f.name,
@@ -369,8 +409,9 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
             distanceMeters: Math.round(f.distanceMeters),
           }))
         : [];
+      // P0 #1: NEVER show an "unlit / severe segment" alert when there is no local infra data!
       const severeSegmentAlert =
-        infra && infra.overallAssessment && infra.overallAssessment.weakestSegment && infra.overallAssessment.weakestSegment.score < 50
+        hasSufficientInfra && infra && infra.overallAssessment && infra.overallAssessment.weakestSegment && infra.overallAssessment.weakestSegment.score < 50
           ? infra.overallAssessment.weakestSegment
           : null;
 
@@ -387,7 +428,12 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
         dataCoverageLabel:
           featureCounts.coveragePct >= 85 ? 'High' : featureCounts.coveragePct >= 40 ? 'Partial' : 'Limited',
         strengths: buildStrengths(infra, safety, featureCounts, activeMode),
-        risks: buildRisks(infra, safety, featureCounts, activeMode),
+        risks: [
+          ...buildRisks(infra, safety, featureCounts, activeMode),
+          ...(wx && weatherPenalty > 0
+            ? [`Live weather alert: ${wx.headline || wx.condition} (${combinedScore !== null ? '-' + weatherPenalty + ' pts' : 'use caution'}).`]
+            : []),
+        ],
       };
     })
   );
@@ -403,7 +449,7 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     if (r.durationSeconds < evaluated[fastestIndex].durationSeconds) fastestIndex = i;
 
     const tNorm = maxDur === minDur ? 0 : (r.durationSeconds - minDur) / (maxDur - minDur);
-    const sNorm = (100 - r.combinedScore) / 100;
+    const sNorm = r.combinedScore === null ? 0.5 : (100 - r.combinedScore) / 100;
     const hardAdd = r.safety && r.safety.verification && r.safety.verification.hasHardConstraint ? 0.5 : 0;
     r.multiObjectiveCost = Math.round((alpha * tNorm + beta * sNorm + hardAdd) * 100) / 100;
   });
@@ -420,11 +466,13 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     const rReports = (r.safety && r.safety.availableData) ? (r.safety.reportCount ?? 0) : 0;
     const bReports = (best.safety && best.safety.availableData) ? (best.safety.reportCount ?? 0) : 0;
 
+    const rScore = r.combinedScore === null ? -1 : r.combinedScore;
+    const bScore = best.combinedScore === null ? -1 : best.combinedScore;
     if (
       (!rHard && bHard) ||
-      (rHard === bHard && r.combinedScore > best.combinedScore) ||
-      (rHard === bHard && r.combinedScore === best.combinedScore && rReports < bReports) ||
-      (rHard === bHard && r.combinedScore === best.combinedScore && rReports === bReports && r.durationSeconds < best.durationSeconds)
+      (rHard === bHard && rScore > bScore) ||
+      (rHard === bHard && rScore === bScore && rReports < bReports) ||
+      (rHard === bHard && rScore === bScore && rReports === bReports && r.durationSeconds < best.durationSeconds)
     ) {
       safestIndex = i;
     }
@@ -434,22 +482,37 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     }
   });
 
+  // Fail-safe: when ALL routes lack safety data (<40% coverage), never coerce null to 0;
+  // rank purely by walking time/distance and state this explicitly.
+  const allInsufficientData = evaluated.every((r) => r.combinedScore === null);
+  if (allInsufficientData) {
+    safestIndex = shortestIndex;
+    preferredIndex = shortestIndex;
+  }
+
   const safest = evaluated[safestIndex];
   const alternatives = evaluated.map((r, i) => {
-    const isRecommended = i === safestIndex;
+    const isRecommended = i === preferredIndex;
     const isShortest = i === shortestIndex;
     const isFastest = i === fastestIndex;
     const isPreferredBySlider = i === preferredIndex;
     const hasHardConstraint = Boolean(r.safety && r.safety.verification && r.safety.verification.hasHardConstraint);
     const extraMinutesVsShortest = Math.max(0, Math.round((r.durationSeconds - shortestSec) / 60));
 
-    const isLimitedData = r.dataCoverageLabel === 'Limited';
+    const coveragePct = r.featureCounts && Number.isFinite(r.featureCounts.coveragePct) ? Math.round(r.featureCounts.coveragePct) : 0;
+    const unmappedPct = Math.max(0, 100 - coveragePct);
+    const isLimitedData = r.combinedScore === null || r.dataCoverageLabel === 'Limited';
+    const isPartialCoverage = !isLimitedData && coveragePct < 85;
+
+    // Fail-safe tiering:
+    // - <40% mapped -> 'limited' (blue, NO numeric score, NEVER green)
+    // - 40-84% mapped (e.g. 70% mapped / 30% blind) -> NEVER awarded green 'safe'; capped at 'moderate' with blind-spot warning
     let safetyTier = 'moderate';
     if (hasHardConstraint || (!isLimitedData && (r.combinedScore < 45 || r.featureCounts.hotspotCount >= 2))) {
       safetyTier = 'risk';
     } else if (isLimitedData) {
       safetyTier = 'limited';
-    } else if (r.combinedScore >= 70) {
+    } else if (r.combinedScore >= 70 && !isPartialCoverage) {
       safetyTier = 'safe';
     } else {
       safetyTier = 'moderate';
@@ -458,23 +521,39 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     const TIER_COLORS = { safe: '#16a34a', moderate: '#f97316', risk: '#dc2626', limited: '#2563eb' };
     const routeColor = TIER_COLORS[safetyTier];
 
-    let badge = 'Moderate Safety';
+    let badge = 'Moderate Reported Risk';
+    const isSafest = i === safestIndex;
     if (hasHardConstraint) badge = 'Road Blockage · High Risk';
-    else if (isLimitedData) badge = isShortest ? 'Shortest · Limited Data' : 'Route Option · Limited Data';
-    else if (safetyTier === 'risk') badge = 'High Risk';
-    else if (isRecommended && isShortest) badge = 'Safest & Shortest';
-    else if (isRecommended) badge = 'Safest (Recommended)';
-    else if (safetyTier === 'safe') badge = 'Safe Route';
-    else if (isShortest) badge = 'Shortest · Moderate';
+    else if (isLimitedData) badge = isShortest ? 'Shortest · No Safety Data' : 'Route Option · No Safety Data';
+    else if (safetyTier === 'risk') badge = 'Higher Reported Risk';
+    else if (isPartialCoverage) badge = isRecommended ? `Fewer Reported Risks · ${unmappedPct}% Unmapped` : `Partial Data (${coveragePct}% mapped)`;
+    else if (isRecommended && isSafest && isShortest) badge = 'Fewer Reported Risks & Shortest';
+    else if (isRecommended && isSafest) badge = 'Fewer Reported Risks (Recommended)';
+    else if (isRecommended) badge = 'Best Match (Slider Recommended)';
+    else if (isSafest) badge = 'Fewer Reported Risks';
+    else if (safetyTier === 'safe') badge = 'Lower Reported Risk';
+    else if (isShortest) badge = 'Shortest · Moderate Risk';
+
+    const partialCoverageWarning = isPartialCoverage
+      ? `Blind-spot warning: ${unmappedPct}% of this route has no mapped safety data — do not assume unmapped stretches are safe.`
+      : null;
+
+    const risksWithBlindSpot = partialCoverageWarning
+      ? [partialCoverageWarning, ...(r.risks || [])]
+      : (r.risks || []);
 
     const item = {
       ...r,
+      risks: risksWithBlindSpot,
       isRecommended,
       isShortest,
       isFastest,
       isPreferredBySlider,
       hasHardConstraint,
       limitedData: isLimitedData,
+      unmappedPct,
+      partialCoverageWarning,
+      evidenceSummary: buildEvidenceSummary(r.safety, r.featureCounts, isLimitedData),
       safetyTier,
       routeColor,
       badge,
@@ -490,16 +569,20 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
   const shortestRoute = alternatives[shortestIndex];
   const sameBestAndShortest = safestIndex === shortestIndex;
 
+  const allLimited = alternatives.every((a) => a.limitedData);
   let comparisonSummary;
-  if (alternatives.length === 1) {
-    comparisonSummary = `Found 1 walkable route (Route 1 · ${activeMode} safety score ${safestRoute.combinedScore}/100).`;
+  if (allLimited) {
+    comparisonSummary = `Not enough safety data in this area — showing ${alternatives.length} route${alternatives.length > 1 ? 's' : ''} ranked by walking time/distance only.`;
+  } else if (alternatives.length === 1) {
+    const scoreTxt = safestRoute.combinedScore === null ? 'Not enough safety data' : `${safestRoute.combinedScore}/100 (${100 - safestRoute.unmappedPct}% mapped)`;
+    comparisonSummary = `Found 1 walkable route (Route 1 · ${activeMode} risk score ${scoreTxt}).`;
   } else if (sameBestAndShortest) {
-    comparisonSummary = `Found ${alternatives.length} routes (${activeMode} mode). Route ${safestRoute.routeNumber} is both the Safest (${safestRoute.combinedScore}/100) and Shortest (${(safestRoute.distanceMeters / 1000).toFixed(1)} km) option.`;
+    comparisonSummary = `Found ${alternatives.length} routes (${activeMode} mode). Route ${safestRoute.routeNumber} has both Fewer Reported Risks (${safestRoute.combinedScore}/100) and the Shortest distance (${(safestRoute.distanceMeters / 1000).toFixed(1)} km).`;
   } else {
     comparisonSummary =
       `Found ${alternatives.length} routes (${activeMode} mode · α=${alpha}, β=${beta}). ` +
-      `Safest: Route ${safestRoute.routeNumber} (${safestRoute.combinedScore}/100, +${safestRoute.extraMinutesVsFastest} min) · ` +
-      `Shortest: Route ${shortestRoute.routeNumber} (${(shortestRoute.distanceMeters / 1000).toFixed(1)} km, score ${shortestRoute.combinedScore}/100).`;
+      `Fewer Reported Risks: Route ${safestRoute.routeNumber} (${safestRoute.combinedScore}/100, +${safestRoute.extraMinutesVsFastest} min) · ` +
+      `Shortest: Route ${shortestRoute.routeNumber} (${(shortestRoute.distanceMeters / 1000).toFixed(1)} km, ${shortestRoute.combinedScore === null ? 'Not enough safety data' : 'score ' + shortestRoute.combinedScore + '/100'}).`;
   }
 
   const bestAlt = alternatives[safestIndex] || alternatives[0];
@@ -526,7 +609,7 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     inServiceZone,
     hasLimitedData,
     safetyProtocolDisclaimer,
-    recommendedIndex: safestIndex,
+    recommendedIndex: preferredIndex,
     preferredIndex,
     safestIndex,
     shortestIndex,

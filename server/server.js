@@ -51,22 +51,26 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Required behind Render / cloud reverse proxies for rate limiting
 
-// Allow localhost, LAN IPs, Render (*.onrender.com), and configured origins
+// P2 #1: Strict CORS allowlist (never allow arbitrary third-party origins; no credentials wildcard)
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://saferoute-app-yvar.onrender.com')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin) return cb(null, true);
-      if (config.frontendOrigins.includes(origin)) return cb(null, true);
-      if (/^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.0\.0\.1)/.test(origin)) {
+      if (!origin) return cb(null, true); // same-origin / server-to-server / curl
+      if (config.frontendOrigins.includes(origin) || ALLOWED_ORIGINS.includes(origin)) {
         return cb(null, true);
       }
-      if (/^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin)) {
+      if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/.test(origin)) {
         return cb(null, true);
       }
-      return cb(null, true);
+      return cb(null, false);
     },
-    methods: ['GET', 'POST'],
-    credentials: true,
+    methods: ['GET', 'POST', 'DELETE'],
+    credentials: false,
   })
 );
 
@@ -116,6 +120,16 @@ app.use(
 
 app.use(express.json({ limit: config.bodyLimit }));
 
+app.get('/api/client-config', (req, res) =>
+  res.json({
+    success: true,
+    data: {
+      cesiumIonToken: process.env.CESIUM_ION_TOKEN || '',
+      googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+    },
+  })
+);
+
 app.get('/api/health', (req, res) =>
   res.json({
     success: true,
@@ -123,6 +137,7 @@ app.get('/api/health', (req, res) =>
       status: 'ok',
       database: Boolean(db),
       dbEngine: db && db.isJsonFallback ? 'json-fallback' : 'sqlite',
+      persistence: process.env.DATABASE_URL ? 'hosted-db' : (process.env.DATA_DIR ? 'persistent-disk' : 'ephemeral-local'),
       infrastructureGeojson: fs.existsSync(INFRA_GEOJSON_PATH),
     },
     message: 'Server is running',
@@ -184,7 +199,7 @@ app.use('/api/weather', weatherRoutes);
 app.use('/api/news', newsRoutes);
 app.use('/api/reports', reportRoutes(db));
 app.use('/api/safety', safetyRoutes(db));
-app.use('/api/auth', authRoutes);
+// Auth UI intentionally removed; /api/auth disabled to avoid unused surface
 app.use('/api/emergency', emergencyRoutes);
 
 app.use(express.static(path.join(__dirname, '..', 'frontend')));

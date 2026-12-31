@@ -20,11 +20,16 @@ const HELPLINES_INDIA = [
 
 
 const RAICHUR_EMERGENCY_FACILITIES = [
-  { name: 'Netaji Nagar Police Station, Raichur', category: 'police_station', lat: 16.2056, lon: 77.3502 },
-  { name: 'Sadar Bazar Police Station, Raichur', category: 'police_station', lat: 16.2019, lon: 77.3568 },
-  { name: 'RIMS Hospital (Raichur Institute of Medical Sciences)', category: 'hospital', lat: 16.2290, lon: 77.3620 },
-  { name: 'Navodaya Medical College Hospital, Raichur', category: 'hospital', lat: 16.1835, lon: 77.3720 },
-  { name: 'IIIT Raichur Main Gate Security (Wadavatti)', category: 'police_station', lat: 16.19415, lon: 77.44011 },
+  // Verified via Wikimapia (16°12'9"N 77°21'21"E)
+  { name: 'Sadar Bazar Police Station, Raichur', category: 'police_station', lat: 16.20250, lon: 77.35583, verifiedCoords: true },
+  // Approximate locality coordinates — verify exact entrance on map
+  { name: 'Netaji Nagar Police Station, Raichur (approx.)', category: 'police_station', lat: 16.2056, lon: 77.3502, verifiedCoords: false },
+  // Verified via Wikidata Q84015099 (16°13'48.14"N, 77°21'24.66"E)
+  { name: 'RIMS Hospital (Raichur Institute of Medical Sciences)', category: 'hospital', lat: 16.23004, lon: 77.35685, verifiedCoords: true },
+  // Mantralayam Road, Navodaya Nagar (approximate entrance)
+  { name: 'Navodaya Medical College Hospital, Raichur (approx.)', category: 'hospital', lat: 16.1835, lon: 77.3720, verifiedCoords: false },
+  // P0 #3: Campus security is NOT a police station — separate category!
+  { name: 'IIIT Raichur Main Gate Security (Campus Security — Not Police)', category: 'campus_security', lat: 16.19415, lon: 77.44011, verifiedCoords: true },
 ];
 
 let cachedFacilities = null;
@@ -78,6 +83,7 @@ function findNearestByCategory(lat, lon) {
   return {
     nearestPolice: withDist.filter((f) => f.category === 'police_station').slice(0, 2),
     nearestHospitals: withDist.filter((f) => f.category === 'hospital' || f.category === 'clinic').slice(0, 2),
+    nearestCampusSecurity: withDist.filter((f) => f.category === 'campus_security').slice(0, 1),
   };
 }
 

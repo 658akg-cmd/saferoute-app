@@ -130,13 +130,23 @@ function startReports() {
 
   let compressedPhotoData = null;
 
+  const DELETE_TOKENS_KEY = "saferoute_report_delete_tokens";
+  function getDeleteTokens() {
+    try { return JSON.parse(localStorage.getItem(DELETE_TOKENS_KEY) || "{}"); } catch (_) { return {}; }
+  }
+  function saveDeleteToken(id, token) {
+    if (!id || !token) return;
+    try {
+      const map = getDeleteTokens();
+      map[String(id)] = token;
+      localStorage.setItem(DELETE_TOKENS_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+
   function syncAuthGate() { form.hidden = false; }
 
-  if (authGateBtn) {
-    authGateBtn.addEventListener("click", () => {
-      if (window.SafeRouteAuth) window.SafeRouteAuth.openAuthModal();
-    });
-  }
+  // Direct community reporting active (no auth modal)
 
   if (anonCheckbox) {
     anonCheckbox.addEventListener("change", syncAuthGate);
@@ -279,7 +289,7 @@ function startReports() {
 
       const meta = document.createElement("p");
       meta.className = "note";
-      const trustLabel = report.verifiedAccount ? "Verified Account" : "Community Report";
+      const trustLabel = "Unverified Community Report";
       meta.textContent = `Severity ${report.severity}/5 · ${report.authorDisplay} · ${trustLabel}`;
 
       const description = document.createElement("p");
@@ -303,6 +313,42 @@ function startReports() {
       const parsedDate = report.createdAt ? new Date(report.createdAt) : null;
       const dateStr = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toLocaleString() : "Date unavailable";
       date.textContent = report.flags > 0 ? `${dateStr} · Flagged (${report.flags})` : dateStr;
+
+      const stillBtn = document.createElement("button");
+      stillBtn.type = "button";
+      stillBtn.className = "flag-btn";
+      stillBtn.textContent = `Still there (${report.stillThereCount || 0})`;
+      stillBtn.addEventListener("click", async () => {
+        stillBtn.disabled = true;
+        try {
+          const r = await window.SafeRouteAPI.confirmReportStatus(report.id, "still_there");
+          showMessage(r.message || "Recorded 'Still there' confirmation.", "success");
+          await loadReports(false, "reports");
+        } catch (err) {
+          showMessage(err.message || "Could not record confirmation.", "error");
+          stillBtn.disabled = false;
+        }
+      });
+
+      const clearedBtn = document.createElement("button");
+      clearedBtn.type = "button";
+      clearedBtn.className = "flag-btn";
+      clearedBtn.textContent = report.isClearedByCommunity
+        ? `Cleared ✓ (${report.clearedCount || 0})`
+        : `Cleared (${report.clearedCount || 0}/2)`;
+      clearedBtn.addEventListener("click", async () => {
+        clearedBtn.disabled = true;
+        try {
+          const r = await window.SafeRouteAPI.confirmReportStatus(report.id, "cleared");
+          showMessage(r.message || "Recorded 'Cleared' vote.", "success");
+          await loadReports(false, "reports");
+        } catch (err) {
+          showMessage(err.message || "Could not record confirmation.", "error");
+          clearedBtn.disabled = false;
+        }
+      });
+
+      footer.append(stillBtn, clearedBtn);
 
       const flagBtn = document.createElement("button");
       flagBtn.type = "button";
@@ -360,14 +406,81 @@ function startReports() {
   descriptionInput.addEventListener("input", updateCounter);
   form.addEventListener("input", () => showErrors({}));
 
+  const locDisplay = document.getElementById("report-location-display");
+  const gpsBtn = document.getElementById("report-gps-btn");
+  const placeSearchInput = document.getElementById("report-place-search");
+  const placeSearchBtn = document.getElementById("report-place-search-btn");
+
+  function setChosenLocation(lat, lng, label) {
+    latitudeInput.value = Number(lat).toFixed(5);
+    longitudeInput.value = Number(lng).toFixed(5);
+    if (locDisplay) {
+      locDisplay.textContent = "📍 " + label;
+      locDisplay.classList.add("has-location");
+    }
+    showErrors({});
+    if (window.SafeRouteMap && typeof window.SafeRouteMap.focusPoint === "function") {
+      window.SafeRouteMap.focusPoint(Number(lat), Number(lng));
+    }
+  }
+
+  if (gpsBtn) {
+    gpsBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showMessage("GPS is not supported on this browser. Use place search or tap the map.", "error");
+        return;
+      }
+      gpsBtn.disabled = true;
+      gpsBtn.textContent = "Locating...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          gpsBtn.disabled = false;
+          gpsBtn.textContent = "📍 Use My GPS";
+          const acc = Math.round(pos.coords.accuracy || 0);
+          setChosenLocation(pos.coords.latitude, pos.coords.longitude, `Current GPS location (±${acc} m)`);
+        },
+        () => {
+          gpsBtn.disabled = false;
+          gpsBtn.textContent = "📍 Use My GPS";
+          showMessage("Could not read GPS. Try searching a landmark or tapping on the map.", "error");
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+  }
+
+  async function runPlaceSearch() {
+    const q = (placeSearchInput && placeSearchInput.value || "").trim();
+    if (!q) return;
+    if (placeSearchBtn) { placeSearchBtn.disabled = true; placeSearchBtn.textContent = "..."; }
+    try {
+      const res = await fetch("/api/geocode?q=" + encodeURIComponent(q));
+      const data = await res.json();
+      const hit = (data && data.results && data.results[0]) || (data && data.data && data.data[0]);
+      if (!hit || hit.lat == null || hit.lon == null) {
+        showMessage("Place not found. Try a nearby landmark or tap on the map.", "error");
+        return;
+      }
+      setChosenLocation(hit.lat, hit.lon, hit.name || hit.displayName || q);
+    } catch (_) {
+      showMessage("Place search unavailable offline. Use GPS or tap on the map.", "error");
+    } finally {
+      if (placeSearchBtn) { placeSearchBtn.disabled = false; placeSearchBtn.textContent = "Find"; }
+    }
+  }
+  if (placeSearchBtn) placeSearchBtn.addEventListener("click", runPlaceSearch);
+  if (placeSearchInput) {
+    placeSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); runPlaceSearch(); }
+    });
+  }
+
   if (window.SafeRouteMap && typeof window.SafeRouteMap.enableLocationPicker === "function") {
     pickButton.addEventListener("click", () => {
       pickButton.textContent = "Tap anywhere on the map...";
       window.SafeRouteMap.enableLocationPicker(({ lat, lng }) => {
-        latitudeInput.value = String(lat);
-        longitudeInput.value = String(lng);
-        pickButton.textContent = "Pick location on map";
-        showErrors({});
+        setChosenLocation(lat, lng, "Pinned on map");
+        pickButton.textContent = "🗺️ Tap on Map";
       });
     });
   } else {
@@ -411,13 +524,12 @@ function startReports() {
         window.SafeRouteMap.clearPickerPin();
       }
 
-      showMessage("Verified report submitted successfully!", "success");
+      if (locDisplay) { locDisplay.textContent = "No location chosen yet — use GPS, search a place, or tap the map."; locDisplay.classList.remove("has-location"); }
+      showMessage("Community report submitted successfully!", "success");
       await loadReports(false, "reports");
     } catch (error) {
       showMessage(error.message, "error");
-      if (error.status === 401 && window.SafeRouteAuth) {
-        window.SafeRouteAuth.openAuthModal();
-      }
+
     } finally {
       submitButton.disabled = false;
       submitButton.textContent = "Submit Report";

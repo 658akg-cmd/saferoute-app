@@ -63,6 +63,9 @@ function ensureExtraColumns(db) {
       ['presence_score', 'REAL DEFAULT 0'],
       ['elapsed_minutes', 'INTEGER'],
       ['flags', 'INTEGER DEFAULT 0'],
+      ['delete_token_hash', 'TEXT'],
+        ['still_there_count', 'INTEGER DEFAULT 0'],
+        ['cleared_count', 'INTEGER DEFAULT 0'],
     ];
     additions.forEach(([name, spec]) => {
       if (!cols.includes(name)) {
@@ -113,7 +116,7 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
             const [
               category, severity, description, latitude, longitude,
               author_id = null, author_display = null, is_anonymous = 0, photo_data = null,
-              photo_hash = null, verification_tier = null, presence_score = 0, elapsed_minutes = null,
+              photo_hash = null, verification_tier = null, presence_score = 0, elapsed_minutes = null, delete_token_hash = null,
             ] = params;
             const row = {
               id: state.nextId++,
@@ -131,6 +134,9 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
               presence_score,
               elapsed_minutes,
               flags: 0,
+              still_there_count: 0,
+              cleared_count: 0,
+              delete_token_hash,
               created_at: new Date().toISOString(),
             };
             state.rows.push(row);
@@ -144,6 +150,32 @@ function createJsonFallbackDb(filePath = FALLBACK_JSON_PATH) {
             target.flags = (target.flags || 0) + 1;
             persist();
             return { changes: 1 };
+          }
+          if (/^UPDATE SafetyReports SET still_there_count/i.test(normalized)) {
+            const id = Number(params[0]);
+            const target = state.rows.find((r) => r.id === id);
+            if (!target) return { changes: 0 };
+            target.still_there_count = (target.still_there_count || 0) + 1;
+            persist();
+            return { changes: 1 };
+          }
+          if (/^UPDATE SafetyReports SET cleared_count/i.test(normalized)) {
+            const id = Number(params[0]);
+            const target = state.rows.find((r) => r.id === id);
+            if (!target) return { changes: 0 };
+            target.cleared_count = (target.cleared_count || 0) + 1;
+            persist();
+            return { changes: 1 };
+          }
+          if (/^DELETE FROM SafetyReports WHERE id = \?/i.test(normalized)) {
+            const id = Number(params[0]);
+            const before = state.rows.length;
+            state.rows = state.rows.filter((r) => r.id !== id);
+            if (state.rows.length !== before) {
+              persist();
+              return { changes: 1 };
+            }
+            return { changes: 0 };
           }
           return { changes: 0, lastInsertRowid: 0 };
         },

@@ -112,7 +112,8 @@ function analyzeRoute(db, input) {
         Math.min(...lngs) - padLng, Math.max(...lngs) + padLng);
 
   // 2. Exact match: keep reports within bufferMeters of the route line.
-  const matched = rows.filter((r) => distanceToRouteMeters({ lat: r.latitude, lng: r.longitude }, route) <= bufferMeters);
+  const matched = rows.filter((r) => !/^DEMO:/i.test(String(r.description || '').trim()) && Number(r.flags || 0) < 3)
+    .filter((r) => distanceToRouteMeters({ lat: r.latitude, lng: r.longitude }, route) <= bufferMeters);
 
   // 3. Count by category (every category is listed, including zeros).
   const countsByCategory = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));

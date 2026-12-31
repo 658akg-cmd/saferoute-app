@@ -14,6 +14,12 @@
 const fs = require('fs');
 const path = require('path');
 
+/**
+ * Heuristic / literature-informed scoring priors (CPTED, UN-Habitat Safer Cities,
+ * Welsh & Farrington 2008 lighting meta-analysis, IRC:103-2012 pedestrian guidelines).
+ * NOTE: Weights are capped heuristic priors — not empirically fitted to police FIR data.
+ * Full justification, caps, and calibration plan: docs/SCORING_METHODOLOGY.md
+ */
 const DEFAULT_SCORING_CONFIG = Object.freeze({
   baseScore: 50,
   mode: 'night', // 'night' | 'day'
@@ -41,8 +47,8 @@ const DEFAULT_SCORING_CONFIG = Object.freeze({
 });
 
 const CLASSIFICATION_TIERS = Object.freeze([
-  { min: 80, label: 'Safe', color: '#16a34a', level: 'low_risk' },
-  { min: 60, label: 'Moderately Safe', color: '#eab308', level: 'moderate_risk' },
+  { min: 80, label: 'Lower Reported Risk', color: '#16a34a', level: 'low_risk' },
+  { min: 60, label: 'Moderate Reported Risk', color: '#eab308', level: 'moderate_risk' },
   { min: 40, label: 'Caution Advised', color: '#f97316', level: 'elevated_risk' },
   { min: 0, label: 'High Risk', color: '#dc2626', level: 'high_risk' },
 ]);
@@ -239,8 +245,8 @@ function summarizeRouteMode(scoredSegments, modeKey) {
   let maxSeg = null;
 
   const tierDistribution = {
-    Safe: { segments: 0, meters: 0 },
-    'Moderately Safe': { segments: 0, meters: 0 },
+    'Lower Reported Risk': { segments: 0, meters: 0 },
+    'Moderate Reported Risk': { segments: 0, meters: 0 },
     'Caution Advised': { segments: 0, meters: 0 },
     'High Risk': { segments: 0, meters: 0 },
   };

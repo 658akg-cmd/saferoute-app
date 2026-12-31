@@ -61,14 +61,27 @@ function getCredibility(sourceType = 'community') {
 }
 
 const CLEARED_REGEX = /\b(cleared|reopened|fixed|repaired|open now|no longer blocked|resolved)\b/i;
+const NEGATED_CLEARED_REGEX = /\b(not|never|still\s+not|isn'?t|wasn'?t|haven'?t|hasn'?t|ain'?t|no|yet\s+to\s+be|not\s+yet|still\s+not\s+yet)\s+(?:been\s+|yet\s+)?(cleared|reopened|fixed|repaired|resolved|open)\b|\b(still\s+blocked|still\s+closed|still\s+broken|remains\s+blocked|remains\s+closed|unfixed|unrepaired|uncleared)\b/i;
+
+function isClearedDescription(text) {
+  const s = String(text || '');
+  if (!s.trim()) return false;
+  if (NEGATED_CLEARED_REGEX.test(s)) return false;
+  return CLEARED_REGEX.test(s);
+}
+
+function isDemoReport(r) {
+  return /^DEMO:/i.test(String((r && r.description) || '').trim());
+}
 
 /**
  * Deduplicate and verify a list of matched reports along a route.
- * Returns unique incident clusters with credibility S, corroboration C, freshness R(t),
- * effective evidence quality E = S * C * R(t), duplicate count, conflicts, and hard constraints.
+ * Excludes DEMO seed entries and heavily flagged (>= 3) reports from real scoring.
  */
 function verifyReports(reports, nowMs = Date.now()) {
-  const list = Array.isArray(reports) ? reports : [];
+  const list = (Array.isArray(reports) ? reports : []).filter(
+    (r) => !isDemoReport(r) && Number(r && r.flags || 0) < 3
+  );
   const clusters = [];
   let duplicateCount = 0;
 
@@ -76,7 +89,7 @@ function verifyReports(reports, nowMs = Date.now()) {
     const lat = r.latitude !== undefined ? r.latitude : r.lat;
     const lng = r.longitude !== undefined ? r.longitude : r.lng;
     const ts = r.createdAt ? Date.parse(r.createdAt) : nowMs;
-    const isCleared = CLEARED_REGEX.test(r.description || '');
+    const isCleared = isClearedDescription(r.description || '');
 
     // Check if this report matches an existing cluster (same category within 75m & 48h)
     let matchedCluster = null;
@@ -128,8 +141,11 @@ function verifyReports(reports, nowMs = Date.now()) {
     const hasConflict = c.hasCleared && c.hasActive;
     if (hasConflict) conflictCount += 1;
 
-    // Hard constraint: active recent road_blockage (freshness >= 0.4 and not resolved)
-    if (c.category === 'road_blockage' && fresh.freshness >= 0.4 && !hasConflict && c.hasActive) {
+    const isCommunityCleared = c.members.some(
+      (m) => Boolean(m.isClearedByCommunity) || (Number(m.clearedCount || m.cleared_count || 0) >= 2 && Number(m.clearedCount || m.cleared_count || 0) > Number(m.stillThereCount || m.still_there_count || 0))
+    );
+    // Fail-safe hard constraint: text claiming "fixed/cleared" NEVER removes a road_blockage warning; requires >=2 independent Cleared confirmations!
+    if (c.category === 'road_blockage' && fresh.freshness >= 0.4 && !isCommunityCleared) {
       hardConstraints.push({
         type: 'road_blockage',
         category: c.category,
@@ -176,6 +192,8 @@ function verifyReports(reports, nowMs = Date.now()) {
 }
 
 module.exports = {
+  isClearedDescription,
+  isDemoReport,
   SOURCE_CREDIBILITY,
   DECAY_LAMBDA_PER_DAY,
   computeFreshness,

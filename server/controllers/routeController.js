@@ -3,6 +3,7 @@ const { sendSuccess, isInPilotArea } = require('../utils/helpers');
 const { validateRouteRequest } = require('../utils/validation');
 const routingService = require('../services/routingService');
 const { compareRoutes } = require('../services/routeComparisonService');
+const { getPedestrianWeather } = require('../services/weatherService');
 
 async function createRoute(req, res) {
   const { origin, destination } = validateRouteRequest(req.body);
@@ -14,7 +15,21 @@ async function createRoute(req, res) {
     ? routingResult.routes
     : [routingResult];
 
-  const comparison = await compareRoutes(candidateRoutes, mode, safetyWeight);
+  // P1 #5: Fetch live weather non-blockingly (max 1.8s) so active rain/flood alerts factor into route safety
+  let liveWeather = null;
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      const midLat = (origin.lat + destination.lat) / 2;
+      const midLon = (origin.lon + destination.lon) / 2;
+      liveWeather = await Promise.race([
+        getPedestrianWeather(midLat, midLon),
+        new Promise((resolve) => setTimeout(() => resolve(null), 1800)),
+      ]);
+    } catch (_) {
+      liveWeather = null;
+    }
+  }
+  const comparison = await compareRoutes(candidateRoutes, mode, safetyWeight, { weather: liveWeather });
   const primary = comparison.alternatives[0];
 
   return sendSuccess(

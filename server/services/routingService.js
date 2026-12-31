@@ -4,7 +4,7 @@ const {
   AppError, fetchWithTimeout, readJson, decodePolyline, toGeoJsonLine,
 } = require('../utils/helpers');
 
-const OSRM_FOOT_URL = process.env.OSRM_FOOT_URL || 'https://router.project-osrm.org/route/v1/foot';
+const OSRM_FOOT_URL = process.env.OSRM_FOOT_URL || 'https://routing.openstreetmap.de/routed-foot/route/v1/foot';
 
 function mapValhallaError(status, body) {
   const code = body && body.error_code;
@@ -133,14 +133,15 @@ function parseOsrmRoute(r) {
   }
 
   const steps = (r.legs || []).flatMap((leg) => (leg.steps || []).map(formatOsrmStep));
-  // OSRM foot profile duration is sometimes vehicle-scaled on public demo; ensure realistic pedestrian ETA (~1.25 m/s)
+  // FOSSGIS routing.openstreetmap.de/routed-foot runs a genuine pedestrian foot profile
   const distM = Math.round(r.distance || 0);
   const rawDur = Math.round(r.duration || 0);
-  const realisticDur = Math.max(rawDur, Math.round(distM / 1.25));
+  const durationSeconds = rawDur > 0 ? rawDur : Math.round(distM / 1.25);
   return {
     mode: 'pedestrian',
+    routingEngine: 'osrm-foot',
     distanceMeters: distM,
-    durationSeconds: realisticDur,
+    durationSeconds,
     geometry: { type: 'LineString', coordinates: r.geometry.coordinates },
     steps,
   };

@@ -78,7 +78,8 @@ test('corridor fallback finds 3 distinct routes and separates Safest vs Shortest
   assert.ok(Number.isInteger(data.safestIndex));
   assert.ok(Number.isInteger(data.shortestIndex));
   assert.equal(data.shortestIndex, 0);
-  assert.equal(data.alternatives[data.safestIndex].isRecommended, true);
+  assert.equal(data.recommendedIndex, data.preferredIndex);
+  assert.equal(data.alternatives[data.recommendedIndex].isRecommended, true);
   assert.equal(data.alternatives[data.shortestIndex].isShortest, true);
   assert.match(data.comparisonSummary, /Found 3 routes/);
 });

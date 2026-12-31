@@ -23,7 +23,7 @@ function fetchMatchedReports(db, route, bufferMeters = 100) {
   const padLng = pad.maxLng - midLng;
 
   const rows = db.prepare(
-    `SELECT id, category, severity, description, latitude, longitude, created_at
+    `SELECT id, category, severity, description, latitude, longitude, created_at, flags
      FROM SafetyReports
      WHERE latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?`
   ).all(
@@ -32,6 +32,7 @@ function fetchMatchedReports(db, route, bufferMeters = 100) {
   );
 
   return rows
+    .filter((r) => !/^DEMO:/i.test(String(r.description || '').trim()) && Number(r.flags || 0) < 3)
     .filter((r) => distanceToRouteMeters({ lat: r.latitude, lng: r.longitude }, route) <= bufferMeters)
     .map((r) => ({
       id: r.id,

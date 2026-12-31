@@ -43,19 +43,35 @@ const PRESENCE_CONFIG = {
   other: { lambdaPerHour: 0.058, maxHours: 12 },
 };
 
-function evaluatePresenceProof(category, proof) {
-  if (!proof || typeof proof !== 'object') {
-    return { verified: false, presenceScore: 0, elapsedMinutes: null, maxHours: (PRESENCE_CONFIG[category] || PRESENCE_CONFIG.other).maxHours };
-  }
+const FLAG_HIDE_THRESHOLD = 3;
+const CLEAR_CONFIRM_THRESHOLD = 2; // Fail-safe: require >=2 independent confirmations to mark cleared
+
+function isDemoReport(r) {
+  return /^DEMO:/i.test(String((r && r.description) || '').trim());
+}
+
+/**
+ * Evaluates spatio-temporal proximity.
+ * P0 #5 Honesty: Client-submitted browser GPS cannot be cryptographically attested without
+ * signed hardware telemetry. If raw gpsLat/gpsLng are supplied, server recomputes distance
+ * itself (never trusting client minDistanceMeters) and marks clientReported: true.
+ */
+function evaluatePresenceProof(category, proof, reportLat = null, reportLng = null) {
   const cfg = PRESENCE_CONFIG[category] || PRESENCE_CONFIG.other;
-  const distM = Number(proof.minDistanceMeters);
+  if (!proof || typeof proof !== 'object') {
+    return { verified: false, clientReported: false, presenceScore: 0, elapsedMinutes: null, maxHours: cfg.maxHours };
+  }
+  let distM = Number(proof.minDistanceMeters);
+  if (Number.isFinite(Number(proof.gpsLat)) && Number.isFinite(Number(proof.gpsLng)) && Number.isFinite(reportLat) && Number.isFinite(reportLng)) {
+    distM = haversineMeters(Number(proof.gpsLat), Number(proof.gpsLng), reportLat, reportLng);
+  }
   const elapsedMin = Number(proof.elapsedMinutes);
   if (!Number.isFinite(distM) || distM < 0 || !Number.isFinite(elapsedMin) || elapsedMin < 0) {
-    return { verified: false, presenceScore: 0, elapsedMinutes: null, maxHours: cfg.maxHours };
+    return { verified: false, clientReported: false, presenceScore: 0, elapsedMinutes: null, maxHours: cfg.maxHours };
   }
   const elapsedHours = elapsedMin / 60;
   if (distM > 180 || elapsedHours > cfg.maxHours) {
-    return { verified: false, presenceScore: 0, elapsedMinutes: Math.round(elapsedMin), maxHours: cfg.maxHours };
+    return { verified: false, clientReported: false, presenceScore: 0, elapsedMinutes: Math.round(elapsedMin), maxHours: cfg.maxHours };
   }
   const sigma = 100;
   const spatialFactor = Math.exp(-(distM * distM) / (2 * sigma * sigma));
@@ -63,6 +79,7 @@ function evaluatePresenceProof(category, proof) {
   const score = Math.round(spatialFactor * temporalFactor * 100) / 100;
   return {
     verified: score >= 0.15,
+    clientReported: true,
     presenceScore: score,
     elapsedMinutes: Math.round(elapsedMin),
     maxHours: cfg.maxHours,
@@ -156,10 +173,13 @@ const rowToReport = (r) => ({
   verifiedAccount: Boolean(r.author_id),
   photoData: r.photo_data || null,
   hasPhoto: Boolean(r.photo_data),
-  verificationTier: r.verification_tier || (r.photo_data ? 'Photo Attached' : (r.author_id ? 'Single Verified Account' : 'Community Report')),
+  verificationTier: r.verification_tier || (r.photo_data ? 'Photo Attached (Unverified)' : (r.author_id ? 'Signed-in Account' : 'Unverified Community Report')),
   presenceScore: typeof r.presence_score === 'number' ? r.presence_score : 0,
   elapsedMinutes: Number.isFinite(r.elapsed_minutes) ? r.elapsed_minutes : null,
   flags: r.flags || 0,
+  stillThereCount: r.still_there_count || 0,
+  clearedCount: r.cleared_count || 0,
+  isClearedByCommunity: (r.cleared_count || 0) >= CLEAR_CONFIRM_THRESHOLD && (r.cleared_count || 0) > (r.still_there_count || 0),
 });
 
 function createReport(db, body, user = null) {
@@ -173,14 +193,15 @@ function createReport(db, body, user = null) {
     }
   }
 
-  const presence = evaluatePresenceProof(v.category, body.presenceProof);
-  let verificationTier = 'Single Verified Account';
+  const presence = evaluatePresenceProof(v.category, body.presenceProof, v.latitude, v.longitude);
+  const hasAuthUser = Boolean(user && user.id);
+  let verificationTier = hasAuthUser ? 'Signed-in Account' : 'Unverified Community Report';
   if (presence.verified && v.photoData) {
-    verificationTier = 'GPS + Photo Verified';
+    verificationTier = 'Photo + Self-Reported GPS (Unverified)';
   } else if (presence.verified) {
-    verificationTier = 'Recently Passed Nearby';
+    verificationTier = 'Self-Reported Nearby (Unverified)';
   } else if (v.photoData) {
-    verificationTier = 'Photo Attached (Delayed)';
+    verificationTier = 'Photo Attached (Unverified)';
   }
 
   const rawName = typeof body.authorName === 'string' ? body.authorName.trim().slice(0, 50) : '';
@@ -188,9 +209,11 @@ function createReport(db, body, user = null) {
   const authorDisplay = v.isAnonymous
     ? 'Anonymous'
     : (rawName || (user && user.name) || 'Community Contributor');
+  const deleteToken = crypto.randomBytes(18).toString('hex');
+  const deleteTokenHash = crypto.createHash('sha256').update(deleteToken).digest('hex');
   const info = db.prepare(
-    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data, photo_hash, verification_tier, presence_score, elapsed_minutes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO SafetyReports (category, severity, description, latitude, longitude, author_id, author_display, is_anonymous, photo_data, photo_hash, verification_tier, presence_score, elapsed_minutes, delete_token_hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     v.category,
     v.severity,
@@ -204,9 +227,48 @@ function createReport(db, body, user = null) {
     photoHash,
     verificationTier,
     presence.presenceScore,
-    presence.elapsedMinutes
+    presence.elapsedMinutes,
+    deleteTokenHash
   );
-  return getReportById(db, info.lastInsertRowid);
+  const created = getReportById(db, info.lastInsertRowid);
+  return { ...created, deleteToken };
+}
+
+
+function deleteReport(db, reportId, token = '', isAdmin = false) {
+  const id = Number(reportId);
+  if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Invalid report ID');
+  const rawRow = db.prepare('SELECT * FROM SafetyReports WHERE id = ?').get(id);
+  if (!rawRow) return 'NOT_FOUND';
+  if (!isAdmin) {
+    if (!token || !rawRow.delete_token_hash) return 'FORBIDDEN';
+    const hash = crypto.createHash('sha256').update(String(token)).digest('hex');
+    if (hash !== rawRow.delete_token_hash) return 'FORBIDDEN';
+  }
+  db.prepare('DELETE FROM SafetyReports WHERE id = ?').run(id);
+  return 'DELETED';
+}
+
+
+function confirmReportStatus(db, reportId, status) {
+  const id = Number(reportId);
+  if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Invalid report ID');
+  if (status !== 'still_there' && status !== 'cleared') {
+    throw new ValidationError('status must be "still_there" or "cleared"');
+  }
+  const rawRow = db.prepare('SELECT * FROM SafetyReports WHERE id = ?').get(id);
+  if (!rawRow) return null;
+  if (status === 'still_there') {
+    db.prepare('UPDATE SafetyReports SET still_there_count = COALESCE(still_there_count, 0) + 1 WHERE id = ?').run(id);
+  } else {
+    db.prepare('UPDATE SafetyReports SET cleared_count = COALESCE(cleared_count, 0) + 1 WHERE id = ?').run(id);
+  }
+  const updated = getReportById(db, id);
+  return {
+    report: updated,
+    clearedThreshold: CLEAR_CONFIRM_THRESHOLD,
+    isClearedByCommunity: Boolean(updated && updated.isClearedByCommunity),
+  };
 }
 
 function flagReport(db, reportId) {
@@ -216,7 +278,12 @@ function flagReport(db, reportId) {
   if (!rawRow) return null;
   db.prepare('UPDATE SafetyReports SET flags = COALESCE(flags, 0) + 1 WHERE id = ?').run(id);
   const updated = getReportById(db, id);
-  return { report: updated, authorId: rawRow.author_id || null };
+  return {
+    report: updated,
+    authorId: rawRow.author_id || null,
+    hidden: Boolean(updated && updated.flags >= FLAG_HIDE_THRESHOLD),
+    flagThreshold: FLAG_HIDE_THRESHOLD,
+  };
 }
 
 function getReportById(db, id) {
@@ -273,7 +340,7 @@ function getReports(db, query = {}) {
   }
 
   const sql = `SELECT * FROM SafetyReports ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC`;
-  let reports = db.prepare(sql).all(...params).map(rowToReport);
+  let reports = db.prepare(sql).all(...params).map(rowToReport).filter((r) => (r.flags || 0) < FLAG_HIDE_THRESHOLD);
 
   if (center) {
     reports = reports
@@ -286,6 +353,6 @@ function getReports(db, query = {}) {
 
 module.exports = {
   CATEGORIES, MAX_DESCRIPTION, ValidationError,
-  validateReport, createReport, flagReport, getReportById, evaluatePresenceProof, PRESENCE_CONFIG, getReports, parseFilters,
+  validateReport, createReport, flagReport, confirmReportStatus, CLEAR_CONFIRM_THRESHOLD, deleteReport, getReportById, evaluatePresenceProof, PRESENCE_CONFIG, FLAG_HIDE_THRESHOLD, isDemoReport, getReports, parseFilters,
   haversineMeters, boundingBox,
 };

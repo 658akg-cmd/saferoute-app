@@ -175,7 +175,7 @@ function generateSafetyRecommendations(phase4Data, phase3Data = null) {
       title: 'Caution Advised Along Route',
       message: `Overall ${mode} safety score is ${activeSummary.overallScore}/100 with ${highRiskZones.length} high-risk zone(s). Stay alert on flagged stretches.`,
     });
-  } else if (activeSummary.classification === 'Moderately Safe') {
+  } else if (activeSummary.classification === 'Moderate Reported Risk') {
     routeAdvisories.push({
       severity: 'info',
       title: 'Moderately Safe Route',
