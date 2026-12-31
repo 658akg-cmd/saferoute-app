@@ -108,8 +108,9 @@
     bearing: DEFAULT_BEARING_3D,
     maxPitch: 80,
     antialias: true,
-    attributionControl: true,
+    attributionControl: false,
   });
+  map.addControl(new window.maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
   function canMutateStyle() {
     try {
@@ -636,7 +637,7 @@
     });
     if (count > 0) {
       map.fitBounds(bounds, {
-        padding: { top: 68, bottom: 52, left: 48, right: 64 },
+        padding: window.innerWidth <= 600 ? { top: 64, bottom: 56, left: 72, right: 88 } : { top: 76, bottom: 64, left: 110, right: 130 },
         pitch: is3D ? DEFAULT_PITCH_3D : 0,
         bearing: is3D ? map.getBearing() : 0,
         maxZoom: 16.5,

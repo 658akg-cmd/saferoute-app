@@ -47,7 +47,7 @@
       <div class="brand-text">
         <div class="brand-title-row">
           <h1>SafeRoute</h1>
-          <button type="button" id="active-city-pill" class="city-pill" title="Switch city">Raichur · Beta</button>
+          <button type="button" id="active-city-pill" class="city-pill" title="Switch city">Raichur<span class="city-pill-suffix"> · Beta</span></button>
         </div>
         <p>Navigate Smart. Travel Safe.</p>
       </div>
@@ -93,7 +93,7 @@
         <small class="note">803 mapped streetlights, hospitals &amp; hazards</small>
       </button>
       <div id="city-phase-banner" class="drawer-city-note">
-        <span id="city-phase-text"><strong>IIIT Raichur · Beta:</strong> Local safety data growing.</span>
+        <span id="city-phase-text"><strong>IIIT Raichur<span class="city-pill-suffix"> · Beta</span>:</strong> Local safety data growing.</span>
         <button type="button" id="quick-switch-city-btn" class="city-phase-link">Switch to Bengaluru</button>
       </div>
     </div>
@@ -138,7 +138,7 @@
       <details class="drawer-fold drawer-card">
         <summary class="fold-summary">
           <span>Safety vs. Speed Preference</span>
-          <span id="weight-readout" class="note">α=0.30 · β=0.70</span>
+          <span id="weight-readout" class="note">Lower risk priority</span>
         </summary>
         <div class="drawer-fold-body">
           <div class="pref-slider-box" style="margin:0;padding:8px 0;background:none;border:none;">
@@ -191,6 +191,10 @@
 
       <!-- TAB 1: HOME (Search + Safest Route ONLY — Zero Clutter!) -->
       <div class="m-group" data-m-tab="home">
+        <div id="search-collapsed-bar" class="search-collapsed-bar" hidden>
+          <span id="search-collapsed-text" class="search-collapsed-text"></span>
+          <button type="button" id="search-expand-btn" class="ghost search-collapsed-edit">Edit</button>
+        </div>
         <form id="search-form" class="search-box lean-search" novalidate>
           <div class="field">
             <label for="origin-input">From</label>

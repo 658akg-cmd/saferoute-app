@@ -128,7 +128,7 @@
       stats.className = "rc-stats";
       const scoreSpan = document.createElement("span");
       scoreSpan.className = "rc-score";
-      scoreSpan.textContent = tier === "limited" ? "Limited Data" : ("Safety: " + alt.combinedScore + "/100");
+      scoreSpan.textContent = tier === "limited" ? "No safety data" : ("Score: " + alt.combinedScore + "/100");
       const distSpan = document.createElement("span");
       distSpan.textContent = formatDistance(alt.distanceMeters);
       const timeSpan = document.createElement("span");
@@ -208,7 +208,22 @@
     }
     const scorePill = $("route-score-pill");
     if (scorePill) {
-      scorePill.textContent = tier === "limited" ? "Blue · Limited Data" : ("Safety " + alt.combinedScore + "/100");
+      if (tier === "limited") {
+        scorePill.hidden = true;
+      } else {
+        scorePill.hidden = false;
+        scorePill.textContent = alt.unmappedPct > 0
+          ? "Score " + alt.combinedScore + "/100 (" + (100 - alt.unmappedPct) + "% mapped)"
+          : "Score " + alt.combinedScore + "/100";
+      }
+      const legend = document.querySelector(".route-color-key");
+      if (legend) {
+        const dots = legend.querySelectorAll("span");
+        dots.forEach((sp) => {
+          const isLim = Boolean(sp.querySelector(".rck-dot.lim"));
+          sp.hidden = tier === "limited" ? !isLim : false;
+        });
+      }
     }
 
     $("route-selected-title").textContent = "Route " + alt.routeNumber;

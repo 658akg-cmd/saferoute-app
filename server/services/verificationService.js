@@ -63,10 +63,13 @@ function getCredibility(sourceType = 'community') {
 const CLEARED_REGEX = /\b(cleared|reopened|fixed|repaired|open now|no longer blocked|resolved)\b/i;
 const NEGATED_CLEARED_REGEX = /\b(not|never|still\s+not|isn'?t|wasn'?t|haven'?t|hasn'?t|ain'?t|no|yet\s+to\s+be|not\s+yet|still\s+not\s+yet)\s+(?:been\s+|yet\s+)?(cleared|reopened|fixed|repaired|resolved|open)\b|\b(still\s+blocked|still\s+closed|still\s+broken|remains\s+blocked|remains\s+closed|unfixed|unrepaired|uncleared)\b/i;
 
+const QUESTION_OR_RECURRENCE_REGEX = /\?|\b(is it|was it|has it|any update|broken again|blocked again|damaged again|flooded again|back again|came back|again|but\s+.*(?:broken|blocked|closed|dark|flooded|damaged|bad))\b/i;
+
 function isClearedDescription(text) {
-  const s = String(text || '');
-  if (!s.trim()) return false;
+  const s = String(text || '').trim();
+  if (!s) return false;
   if (NEGATED_CLEARED_REGEX.test(s)) return false;
+  if (QUESTION_OR_RECURRENCE_REGEX.test(s)) return false;
   return CLEARED_REGEX.test(s);
 }
 
@@ -89,7 +92,12 @@ function verifyReports(reports, nowMs = Date.now()) {
     const lat = r.latitude !== undefined ? r.latitude : r.lat;
     const lng = r.longitude !== undefined ? r.longitude : r.lng;
     const ts = r.createdAt ? Date.parse(r.createdAt) : nowMs;
-    const isCleared = isClearedDescription(r.description || '');
+    // Fail-safe: NEVER guess cleared status from free text ("Fixed yesterday, broken again").
+    // Only trust structured community Still there / Cleared confirmation votes!
+    const clearedVotes = Number(r.clearedCount ?? r.cleared_count ?? 0);
+    const stillVotes = Number(r.stillThereCount ?? r.still_there_count ?? 0);
+    const isCleared = Boolean(r.isClearedByCommunity) || (clearedVotes >= 2 && clearedVotes > stillVotes);
+    const hasVoteConflict = clearedVotes > 0 && stillVotes > 0;
 
     // Check if this report matches an existing cluster (same category within 75m & 48h)
     let matchedCluster = null;
@@ -123,6 +131,7 @@ function verifyReports(reports, nowMs = Date.now()) {
         sourceType: r.sourceType || 'community',
         hasCleared: isCleared,
         hasActive: !isCleared,
+        hasVoteConflict,
         members: [r],
       });
     }
@@ -138,7 +147,7 @@ function verifyReports(reports, nowMs = Date.now()) {
     const fresh = computeFreshness(c.category, c.latestCreatedAt, nowMs);
     const evidenceQuality = Math.round(S * C * fresh.freshness * 1000) / 1000;
     const concernScore = Math.round(c.maxSeverity * evidenceQuality * 100) / 100;
-    const hasConflict = c.hasCleared && c.hasActive;
+    const hasConflict = Boolean(c.hasVoteConflict || (c.hasCleared && c.hasActive));
     if (hasConflict) conflictCount += 1;
 
     const isCommunityCleared = c.members.some(

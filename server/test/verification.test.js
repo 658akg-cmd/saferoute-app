@@ -3,7 +3,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 
-const { computeFreshness, verifyReports } = require('../services/verificationService');
+const { computeFreshness, verifyReports, isClearedDescription } = require('../services/verificationService');
 const { classifyIncident, extractLocality } = require('../services/newsService');
 const app = require('../server');
 
@@ -31,7 +31,7 @@ test('verification: merges duplicates within 75m & 48h, detects conflicts & road
     { id: 2, category: 'pothole', severity: 4, description: 'Same pothole reported again', latitude: 12.9717, longitude: 77.6406, createdAt: '2026-12-02T11:00:00Z' },
     { id: 3, category: 'road_blockage', severity: 5, description: 'Road completely closed for metro work', latitude: 12.9680, longitude: 77.6400, createdAt: '2026-12-02T09:00:00Z' },
     { id: 4, category: 'waterlogging', severity: 3, description: 'Waterlogging near underpass', latitude: 12.9650, longitude: 77.6390, createdAt: '2026-12-02T08:00:00Z' },
-    { id: 5, category: 'waterlogging', severity: 1, description: 'Water cleared and road is open now', latitude: 12.9651, longitude: 77.6391, createdAt: '2026-12-02T11:30:00Z' },
+    { id: 5, category: 'waterlogging', severity: 1, description: 'Waterlogging status update', latitude: 12.9651, longitude: 77.6391, createdAt: '2026-12-02T11:30:00Z', clearedCount: 2, stillThereCount: 1 },
   ], now);
 
   assert.equal(res.rawReportCount, 5);
@@ -58,4 +58,11 @@ test('endpoints: /api/pilot-boundary returns GeoJSON Polygon and /api/metrics re
   const mRes = await (await fetch(`${base}/api/metrics`)).json();
   assert.equal(mRes.success, true);
   assert.ok(mRes.data.apiReliabilityPct >= 0 && mRes.data.apiReliabilityPct <= 100);
+});
+
+test('verification: isClearedDescription rejects questions, negations, and recurrences (E3/E4)', () => {
+  assert.equal(isClearedDescription('Fixed yesterday, broken again'), false);
+  assert.equal(isClearedDescription('Is it fixed?'), false);
+  assert.equal(isClearedDescription('Road not cleared yet'), false);
+  assert.equal(isClearedDescription('Still blocked'), false);
 });

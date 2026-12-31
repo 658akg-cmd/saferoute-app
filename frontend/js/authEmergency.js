@@ -155,6 +155,13 @@
     }
   }
 
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const m = $("sos-modal");
+      if (m && !m.hidden) closeModal("sos-modal");
+    }
+  });
+
   function openSosModal() {
     openModal("sos-modal");
     const statusEl = $("sos-gps-status");

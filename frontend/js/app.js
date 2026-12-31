@@ -215,7 +215,7 @@
     const beta = state.safetyWeight;
     const alpha = Math.round((1 - beta) * 100) / 100;
     const el = $("weight-readout");
-    if (el) el.textContent = "α=" + alpha.toFixed(2) + " · β=" + beta.toFixed(2);
+    if (el) el.textContent = beta >= 0.65 ? "Lower risk priority" : beta <= 0.35 ? "Faster route" : "Balanced";
   }
 
   function detectRouteCity(saved) {
@@ -376,6 +376,23 @@
     formatMins,
   });
 
+  function setSearchFormCollapsed(collapsed) {
+    const formEl = $("search-form");
+    const barEl = $("search-collapsed-bar");
+    const txtEl = $("search-collapsed-text");
+    if (!formEl || !barEl) return;
+    if (collapsed && state.origin && state.destination) {
+      if (txtEl) txtEl.textContent = state.origin.name + " → " + state.destination.name;
+      formEl.hidden = true;
+      barEl.hidden = false;
+    } else {
+      formEl.hidden = false;
+      barEl.hidden = true;
+    }
+  }
+  const expandBtn = $("search-expand-btn");
+  if (expandBtn) expandBtn.addEventListener("click", () => setSearchFormCollapsed(false));
+
   function selectRoute(index, shouldFit) {
     if (!state.alternatives[index]) return;
     state.selectedIndex = index;
@@ -392,6 +409,7 @@
 
     renderComparisonCards();
     renderSelectedRouteDetails(alt);
+    setSearchFormCollapsed(true);
 
     // Keep the user's selected route index persisted for offline survival
     if (Offline && state.origin && state.destination && state.alternatives.length) {
@@ -557,6 +575,7 @@
   });
 
   function reset() {
+    setSearchFormCollapsed(false);
     KEYS.forEach((k) => { state[k] = null; $(k + "-input").value = ""; $(k + "-options").hidden = true; });
     state.alternatives = [];
     state.selectedIndex = 0;

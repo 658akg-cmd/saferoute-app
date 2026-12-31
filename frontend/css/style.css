@@ -1573,3 +1573,79 @@ html, body {
     box-shadow: 0 -2px 12px rgba(2, 6, 23, 0.12);
   }
 }
+
+/* Real-Browser Audit Fixes */
+.hud-real3d-btn,
+.hud-sim-btn {
+  pointer-events: auto !important;
+  cursor: pointer;
+}
+
+.location-row,
+.gps-row,
+.location-actions,
+.quick-dest-row {
+  flex-wrap: wrap !important;
+  gap: 6px;
+}
+
+.search-collapsed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #d8e1e8);
+  background: var(--surface, #ffffff);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.search-collapsed-bar[hidden] {
+  display: none !important;
+}
+.search-collapsed-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.search-collapsed-edit {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 600px) {
+  #sos-open-btn,
+  .mode-btn,
+  .quick-dest-row button,
+  .menu-btn,
+  #find-btn,
+  #clear-btn,
+  .location-row button,
+  .gps-row button,
+  .search-collapsed-edit {
+    min-height: 44px !important;
+  }
+  #sos-open-btn {
+    min-width: 54px;
+    padding: 0 12px !important;
+    font-weight: 700;
+  }
+  .city-pill-suffix {
+    display: none !important;
+  }
+  .map-hud {
+    top: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    margin: 0 6px 6px 0 !important;
+  }
+}

@@ -5,8 +5,29 @@ const routingService = require('../services/routingService');
 const { compareRoutes } = require('../services/routeComparisonService');
 const { getPedestrianWeather } = require('../services/weatherService');
 
+
+const MAX_WALKING_STRAIGHT_KM = 15;
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const sinD = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(sinD), Math.sqrt(1 - sinD));
+}
+
 async function createRoute(req, res) {
   const { origin, destination } = validateRouteRequest(req.body);
+    const straightKm = haversineKm(origin, destination);
+    if (straightKm > MAX_WALKING_STRAIGHT_KM) {
+      return res.status(400).json({
+        success: false,
+        code: 'TOO_FAR_FOR_WALKING',
+        error: `Too far for walking (${Math.round(straightKm)} km straight-line). SafeRoute supports pedestrian routes up to ${MAX_WALKING_STRAIGHT_KM} km.`,
+        message: `Too far for walking (${Math.round(straightKm)} km straight-line). SafeRoute supports pedestrian routes up to ${MAX_WALKING_STRAIGHT_KM} km.`,
+      });
+    }
   const mode = req.body && req.body.mode === 'day' ? 'day' : 'night';
   const safetyWeight = req.body && req.body.safetyWeight !== undefined ? Number(req.body.safetyWeight) : 0.7;
 

@@ -542,8 +542,12 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
       ? [partialCoverageWarning, ...(r.risks || [])]
       : (r.risks || []);
 
+    const safeInfra = isLimitedData && r.infra
+      ? { ...r.infra, mapOverlayGeojson: null, hotspotZones: [] }
+      : r.infra;
     const item = {
       ...r,
+      infra: safeInfra,
       risks: risksWithBlindSpot,
       isRecommended,
       isShortest,
@@ -580,7 +584,7 @@ async function compareRoutes(candidateRoutes, mode = 'night', safetyWeight = 0.7
     comparisonSummary = `Found ${alternatives.length} routes (${activeMode} mode). Route ${safestRoute.routeNumber} has both Fewer Reported Risks (${safestRoute.combinedScore}/100) and the Shortest distance (${(safestRoute.distanceMeters / 1000).toFixed(1)} km).`;
   } else {
     comparisonSummary =
-      `Found ${alternatives.length} routes (${activeMode} mode · α=${alpha}, β=${beta}). ` +
+      `Found ${alternatives.length} routes (${activeMode} mode · ${beta >= 0.65 ? "Lower risk priority" : beta <= 0.35 ? "Faster route priority" : "Balanced"}). ` +
       `Fewer Reported Risks: Route ${safestRoute.routeNumber} (${safestRoute.combinedScore}/100, +${safestRoute.extraMinutesVsFastest} min) · ` +
       `Shortest: Route ${shortestRoute.routeNumber} (${(shortestRoute.distanceMeters / 1000).toFixed(1)} km, ${shortestRoute.combinedScore === null ? 'Not enough safety data' : 'score ' + shortestRoute.combinedScore + '/100'}).`;
   }
